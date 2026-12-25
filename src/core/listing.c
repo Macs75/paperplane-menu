@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -54,6 +55,20 @@ int pp_name_visible(const char *name, int is_dir, const char *const *exts)
 	for (; *exts; exts++) {
 		if (!strcasecmp(e, *exts)) return 1;
 	}
+	return 0;
+}
+
+int pp_core_folder(const char *name)
+{
+	static const char *const names[] = {
+		"armGBA", "Beetle GBA", "Beetle Lynx", "Beetle NeoPop", "Beetle PCE", "Beetle PCE Fast", "Beetle PSX", "Beetle PSX HW",
+		"Beetle Supafaust", "Beetle SuperGrafx", "Beetle WonderSwan", "fake-08", "FCEUmm", "FinalBurn Neo", "Flycast", "Gambatte",
+		"Gearsystem", "Genesis Plus GX", "gpSP", "Handy", "mGBA", "Mupen64Plus-Next", "Nestopia", "ParaLLEl N64", "PCSX-ReARMed",
+		"PicoDrive", "PokeMini", "Potator", "PPSSPP", "QuickNES", "RACE", "SameBoy", "SMS Plus GX", "Snes9x", "Snes9x 2002",
+		"Snes9x 2005", "Snes9x 2005 Plus", "Snes9x 2010", "Stella", "Stella 2014", "SwanStation", "VBA Next", "VBA-M",
+	};
+	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+		if (!strcasecmp(name, names[i])) return 1;
 	return 0;
 }
 
@@ -128,6 +143,26 @@ static int entry_is_dir(DIR *d, const struct dirent *e)
 	return S_ISDIR(st.st_mode);
 }
 
+static int holds_game(const char *dir, const char *name, const char *const *exts, int depth)
+{
+	char path[4096];
+	struct dirent *e;
+	int found = 0;
+	if (depth > PP_COUNT_DEPTH_MAX || snprintf(path, sizeof path, "%s/%s", dir, name) >= (int)sizeof path) return 0;
+	DIR *d = opendir(path);
+	while (d && !found && (e = readdir(d))) {
+		const int is_dir = entry_is_dir(d, e);
+		if (pp_name_visible(e->d_name, is_dir, exts)) found = !is_dir || holds_game(path, e->d_name, exts, depth + 1);
+	}
+	if (d) closedir(d);
+	return found;
+}
+
+static int entry_visible(const char *dir, const char *name, int is_dir, const char *const *exts)
+{
+	return pp_name_visible(name, is_dir, exts) && (!is_dir || !exts || !pp_core_folder(name) || holds_game(dir, name, exts, 1));
+}
+
 /* A list as it grows. */
 struct growing {
 	struct pp_listing l;
@@ -153,7 +188,7 @@ static int add_dir(struct growing *g, const char *path, int src, const char *con
 			if (ports && pp_name_visible(e->d_name, 1, NULL)) l->src_media[src] |= MD_PORT_DIRS; /* a folder other lists show */
 		}
 		if (!is_dir && (e->d_name[0] | 0x20) == 'g' && !strcasecmp(e->d_name, "gamelist.xml")) l->gamelist |= 1u << src;
-		if (!pp_name_visible(e->d_name, is_dir, exts)) continue;
+		if (!entry_visible(path, e->d_name, is_dir, exts)) continue;
 		if (l->count >= MAX_ITEMS) break;
 		size_t len = strlen(e->d_name), stem = is_dir ? len : pp_name_shown(e->d_name), named = 0;
 		uint32_t place = 0;
@@ -243,7 +278,7 @@ int pp_dir_has_visible(const char *path, const char *const *exts)
 	const int sets = pp_exts_sets(exts);
 	while (!found && (e = readdir(d))) {
 		if (sets && !strncmp(e->d_name, "neogeo.", 7)) continue; /* the BIOS beside no game */
-		found = pp_name_visible(e->d_name, entry_is_dir(d, e), exts);
+		found = entry_visible(path, e->d_name, entry_is_dir(d, e), exts);
 	}
 	closedir(d);
 	return found;

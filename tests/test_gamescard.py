@@ -469,6 +469,13 @@ class TestBios(Slot):
         self.go()
         self.assertEqual(self.over("Bios"), "Bios")
 
+    def test_a_core_folder_with_saves_alone_is_in_no_list(self):
+        """ArkOS4Clone's gba/armGBA; one with a game in it stays, however deep."""
+        self.insert("snes/a.sfc", "gba/Game.gba", "gba/armGBA/Game.srm", "gba/armGBA/fbneo/x.fs", "gba/mGBA/deep/b.gba", "gba/Hacks/", "psx/a.cue",
+                    "genesis/Genesis Plus GX/x.srm", "genesis/genesis plus gx/scd_U.brm")
+        self.go("list")
+        self.assertEqual(self.games_listed(), ["GBA Game.gba", "GBA Hacks", "GBA mGBA", "PS a.cue", "SNES a.sfc"])
+
     def test_gone_while_the_card_was_out_in_a_game(self):
         self.insert("Roms/gba/a.gba", "Bios/a.bin")
         bios = shlex.quote(os.path.join(self.place(), "Bios"))

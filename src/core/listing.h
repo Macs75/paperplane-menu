@@ -50,6 +50,9 @@ unsigned pp_media_dir_kind(const char *name);
 #define PP_EXT_SETS "/sets"
 int pp_exts_sets(const char *const *exts);
 int pp_name_visible(const char *name, int is_dir, const char *const *exts);
+/* A libretro core's own name, any case: RetroArch can keep saves in a folder of that name beside the games. Such a
+ * folder is in no list while it holds no game. */
+int pp_core_folder(const char *name);
 /* Reads path. progress may be NULL. pause_check, if set, runs between entries and may block.
  * Returns 0, or -1 with errno set and nothing kept. */
 int pp_list_dir(const char *path, const char *const *exts, struct pp_listing *out,
