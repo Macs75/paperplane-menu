@@ -95,6 +95,34 @@ static int is_cut(char *name)
 	return 1;
 }
 
+/* ---- NextUI's and MinUI's saves ---- */
+
+static size_t ends_with(const char *name, const char *end)
+{
+	const size_t n = strlen(name), k = strlen(end);
+	return n > k && !strcasecmp(name + n - k, end) ? n - k : 0;
+}
+
+/* One of their files: "Game.cue.sav", or its clock "Game.cue.rtc". */
+static int theirs(const struct names *l, const char *name)
+{
+	if (ends_with(name, ".sav")) return 1;
+	const size_t n = ends_with(name, ".rtc");
+	for (size_t i = 0; n && i < l->n; i++)
+		if (ends_with(l->v[i], ".sav") == n && !strncasecmp(l->v[i], name, n)) return 1;
+	return 0;
+}
+
+int pp_rename_holds_ours(const char *dir)
+{
+	struct names l;
+	int ours = 0;
+	names_read(dir, &l);
+	for (size_t i = 0; i < l.n && !ours; i++) ours = l.v[i][0] != '.' && !theirs(&l, l.v[i]);
+	names_free(&l);
+	return ours;
+}
+
 /* ---- both names there ---- */
 
 /* A game's name in one of its files': "Game.srm", "Game.state1", "Game.state.auto", "Game.A1.bin". */
@@ -119,8 +147,8 @@ static int held(const struct names *stay, const char *name)
 }
 
 /* What is in from and not in to goes there; without act, only whether there is anything. A game with a file on both sides
- * stays whole where it is, its pictures too (stay). */
-static int merge(const char *from, const char *to, struct names *stay, int depth, int act)
+ * stays whole where it is, its pictures too (stay). saves: a folder of Saves. */
+static int merge(const char *from, const char *to, struct names *stay, int depth, int saves, int act)
 {
 	char a[PATH_CAP], b[PATH_CAP];
 	struct names l;
@@ -134,13 +162,14 @@ static int merge(const char *from, const char *to, struct names *stay, int depth
 	for (int pass = 0; pass < 2; pass++)
 		for (size_t i = 0; i < l.n; i++) {
 			const char *name = l.v[i];
+			if (saves && theirs(&l, name)) continue;
 			if (snprintf(a, sizeof a, "%s/%s", from, name) >= (int)sizeof a || snprintf(b, sizeof b, "%s/%s", to, name) >= (int)sizeof b)
 				continue;
 			const int both = there(b), dirs = both && is_dir(a) && is_dir(b);
 			if (!pass) {
 				if (both && !dirs) names_add(stay, name, game_len(name));
 			} else if (dirs) {
-				n += merge(a, b, stay, depth + 1, act);
+				n += merge(a, b, stay, depth + 1, saves, act);
 			} else if (!both && !held(stay, name)) {
 				n += !act || move(a, b) == 0;
 			}
@@ -180,7 +209,7 @@ static int one(const char *root, const char *parent, const char *name, const str
 	char from[PATH_CAP], cut[PATH_CAP + 20], to[PATH_CAP], to_marker[PATH_CAP + 40];
 	snprintf(from, sizeof from, "%s/%s", parent, name);
 	snprintf(to, sizeof to, "%s/%s", parent, sys->folder);
-	const int roms = !strcasecmp(strrchr(parent, '/'), "/Roms");
+	const int roms = !strcasecmp(strrchr(parent, '/'), "/Roms"), saves = !strcasecmp(strrchr(parent, '/'), "/Saves");
 	if (!strcasecmp(name, sys->folder)) {
 		if (!act) return 1;
 		snprintf(cut, sizeof cut, "%s/%s" PP_RENAME_CUT, parent, sys->folder);
@@ -191,25 +220,27 @@ static int one(const char *root, const char *parent, const char *name, const str
 		return 1;
 	}
 	struct names stay = { 0 };
-	const int both = there(to);
+	int both = there(to), mixed = 0;
 	struct names l;
 	names_read(from, &l);
-	int n = !both || !l.n || merge(from, to, &stay, 0, 0);
+	for (size_t i = 0; saves && i < l.n; i++) mixed |= theirs(&l, l.v[i]);
+	int n = (!both && !mixed) || !l.n || merge(from, to, &stay, 0, saves, 0);
 	names_free(&l);
 	names_free(&stay);
 	if (!act) return n;
 	if (n && roms) retroarch_files(root, sys);
-	if (both && rmdir(to) != 0) {
+	if (n && mixed && !both) both = mkdir(to, 0755) == 0;
+	if (mixed ? both : both && rmdir(to) != 0) {
 		/* A folder Syncthing shares by itself: without its marker it stops, else what leaves it counts as deleted. */
 		snprintf(cut, sizeof cut, "%s/.stfolder", from);
 		snprintf(to_marker, sizeof to_marker, "%s/.stfolder" PP_RENAME_CUT, from);
 		if (there(cut)) move(cut, to_marker);
-		merge(from, to, &stay, 0, 1);
-	} else {
+		merge(from, to, &stay, 0, saves, 1);
+	} else if (!mixed) {
 		move(from, to);
 	}
 	names_free(&stay);
-	if (!there(from)) {
+	if (!there(from) || (saves && !pp_rename_holds_ours(from))) {
 		g.moved++;
 	} else {
 		g.left++;
@@ -276,7 +307,7 @@ static void bios_up(const char *root, const char *cut)
 	struct names stay = { 0 };
 	snprintf(top, sizeof top, "%s/Bios", root);
 	differs(cut, top, 0, 1);
-	merge(cut, top, &stay, 0, 1);
+	merge(cut, top, &stay, 0, 0, 1);
 	names_free(&stay);
 }
 
@@ -302,7 +333,7 @@ static int bios(const char *root, int act)
 		bios_cut(root, sys, cut, sizeof cut);
 		if (was_cut) {
 			/* A file put in Bios since keeps its namesake here, for good. */
-			if (!act) n += merge(cut, top, &stay, 0, 0) || !differs(cut, top, 0, 0);
+			if (!act) n += merge(cut, top, &stay, 0, 0, 0) || !differs(cut, top, 0, 0);
 			else bios_up(root, cut);
 			names_free(&stay);
 			continue;

@@ -211,6 +211,48 @@ class TestRename(Card):
             if "Both" in rom:
                 self.assertEqual(read(self.path(saves, "Both.srm")), "old both", "the newer one, on the other side")
 
+    def test_the_saves_of_nextui_stay(self):
+        """Its folders of saves have our old names: the .sav files and their clocks never move; what is ours in between does."""
+        self.put("Saves/PS/Theirs.cue.sav", "sav")
+        self.put("Saves/PS/Theirs.cue.rtc", "clock")
+        self.put("Saves/MD/Game.md.sav", "sav")
+        os.mkdir(self.path("PaperPlane"))
+        before = self.tree()
+        self.assertEqual(self.go("due").stdout, "0\n")
+        self.go("run")
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.names("Saves"), ["MD", "PS"])
+        os.unlink(self.path("PaperPlane", "names-done"))
+        self.put("Roms/PS/Ours.cue")
+        self.put("Saves/PS/Ours.srm", "ours")
+        self.put("Saves/PS/Ours.rtc", "our clock")
+        for cut in range(4):
+            self.go("run", cut=cut)
+        self.go("run")
+        self.assertEqual(self.names("Saves/PS"), ["Theirs.cue.rtc", "Theirs.cue.sav"])
+        self.assertEqual(self.names("Saves/psx"), ["Ours.rtc", "Ours.srm"])
+        self.assertEqual(self.go("due").stdout, "0\n")
+        self.assertEqual([p for p in self.games()["PS"]], [("Roms/psx/Ours.cue", "Saves/psx", "States/psx")])
+
+    def test_a_device_with_the_old_names_goes_on_syncing(self):
+        """After the rename here, saves of a device that still has 0.1.0 arrive under its names: the newer one is played, also with
+        NextUI's files beside it."""
+        self.put("PaperPlane/names-done", "")
+        for game in ("Two", "Three", "Four"):
+            self.put("Roms/psx/%s.cue" % game)
+        self.put("Saves/psx/Two.srm", "older", age=1000)
+        self.put("Saves/psx/Four.srm", "newer")
+        self.put("Saves/PS/Two.srm", "newer")
+        self.put("Saves/PS/Three.srm", "new")
+        self.put("Saves/PS/Four.srm", "older", age=1000)
+        for theirs in (False, True):
+            if theirs:
+                self.put("Saves/PS/Two.cue.sav", "NextUI's")
+                self.put("Saves/PS/Four.cue.sav", "NextUI's")
+            played = {os.path.basename(rom): read(self.path(saves, os.path.basename(rom).replace(".cue", ".srm"))) for rom, saves, _ in self.games()["PS"]}
+            self.assertEqual(played, {"Two.cue": "newer", "Three.cue": "new", "Four.cue": "newer"})
+            self.assertEqual(self.go("due").stdout, "0\n")
+
     def test_each_folder_keeps_its_gamelist(self):
         for d in ("SMS", "mastersystem"):
             self.put("Roms/%s/gamelist.xml" % d, d)

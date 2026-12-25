@@ -11,6 +11,9 @@
  *   at the next read of Roms (pp_rename_cuts), or by a launch before it.
  * - Both names there: what does not clash is moved; a file on both sides stays on both, with everything named after it.
  *   saves_layout.h says which one a game uses.
+ * - NextUI and MinUI name their Saves folders PS, MD, ... too. Their files (Game.cue.sav, its clock Game.cue.rtc) never
+ *   move and don't count as saves. Everything else in such a folder is ours, whenever it turned up: a device that still
+ *   has 0.1.0 sends its saves under these names through Syncthing.
  * - Bios/PS has all of its system's files or none, as a game looks in one folder: it becomes Bios/PS.pp-rename first,
  *   which a launch empties before it looks (pp_rename_bios_finish). With a file that differs from one of that name in
  *   Bios it stays whole, and in use (saves_layout.h pp_bios_dir); an equal one goes.
@@ -38,6 +41,8 @@ void pp_rename_bios_finish(const char *root, const struct pp_system *sys);
 void pp_rename_run(const char *root);
 /* The folders in use may hold games and saves under our old names: GAMES's own, or a games card with the menu's own files. */
 int pp_rename_our_card(void);
+/* dir, a folder in Saves, has more than NextUI's and MinUI's files. */
+int pp_rename_holds_ours(const char *dir);
 /* parent/<own>.pp-rename becomes parent/<own>. 1 when it did. */
 static inline int pp_rename_finish(const char *parent, const char *own)
 {

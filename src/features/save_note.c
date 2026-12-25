@@ -67,7 +67,7 @@ static int read_file(const char *path, uint64_t *hash, int *blank)
 
 struct save {
 	char path[PATH_CAP];
-	int folder;
+	int folder, empties; /* empties: files of 0 bytes too */
 	struct pp_sn_item it; /* hash 0 */
 };
 typedef void (*save_fn)(void *ctx, const struct save *s);
@@ -120,7 +120,7 @@ static void one(struct save *s, const char *name, save_fn fn, void *ctx)
 		s->it.size = (long long)st.st_size;
 		s->it.mtime = (long long)st.st_mtime;
 	}
-	if (s->it.size > 0) fn(ctx, s);
+	if (s->it.size > 0 || s->empties) fn(ctx, s);
 }
 
 /* The entries of dir named prefix...suffix. */
@@ -151,11 +151,26 @@ static const struct own_saves {
 	{ "flycastvl_libretro.so", "", { ".A1.bin", ".A2.bin", ".B1.bin", ".B2.bin", ".C1.bin", ".C2.bin", ".D1.bin", ".D2.bin" }, 0 },
 };
 
+static const struct own_saves *own_of(const struct pp_system *sys)
+{
+	for (size_t i = 0; sys->core && i < sizeof g_own / sizeof g_own[0]; i++)
+		if (!strcmp(sys->core, g_own[i].core)) return &g_own[i];
+	return NULL;
+}
+
+const char *pp_sn_core_end(const struct pp_system *sys, int *in_zip)
+{
+	const struct own_saves *own = own_of(sys);
+	if (!own || own->ends[1] || own->folder[0]) return NULL;
+	*in_zip = own->in_zip;
+	return own->ends[0];
+}
+
 /* fn for each of the game's saves there is in base, its system's save folder. disc: PSP's id, or "". */
-static void each_in(const char *base, const struct pp_system *sys, const char *rom, const char *disc, save_fn fn, void *ctx)
+static void each_in(const char *base, const struct pp_system *sys, const char *rom, const char *disc, int empties, save_fn fn, void *ctx)
 {
 	static const char *const srm[] = { ".srm", NULL };
-	struct save s;
+	struct save s = { .empties = empties };
 	char dir[600], name[300];
 	const char *file;
 	const int stem = pp_rom_stem(rom, &file);
@@ -167,9 +182,7 @@ static void each_in(const char *base, const struct pp_system *sys, const char *r
 		matching(&s, dir, disc, "", fn, ctx);
 		return;
 	}
-	const struct own_saves *own = NULL;
-	for (size_t i = 0; sys->core && i < sizeof g_own / sizeof g_own[0]; i++)
-		if (!strcmp(sys->core, g_own[i].core)) own = &g_own[i];
+	const struct own_saves *own = own_of(sys);
 	for (int part = 0; part < 1 + (own != NULL); part++) {
 		const char *const *ends = part ? own->ends : srm;
 		for (int i = 0; ends[i]; i++) {
@@ -185,7 +198,7 @@ static void each_save(const char *root, const struct pp_system *sys, const char 
 {
 	char dir[600];
 	pp_saves_path(root, sys, rom, dir, sizeof dir);
-	each_in(dir, sys, rom, disc, fn, ctx);
+	each_in(dir, sys, rom, disc, 0, fn, ctx);
 }
 
 static void newest_one(void *ctx, const struct save *s)
@@ -197,8 +210,15 @@ static void newest_one(void *ctx, const struct save *s)
 long long pp_sn_newest(const char *dir, const struct pp_system *sys, const char *rom)
 {
 	long long best = -1;
-	each_in(dir, sys, rom, "", newest_one, &best);
+	each_in(dir, sys, rom, "", 0, newest_one, &best);
 	return best;
+}
+
+int pp_sn_there(const char *dir, const struct pp_system *sys, const char *rom)
+{
+	long long best = -1;
+	each_in(dir, sys, rom, "", 1, newest_one, &best);
+	return best >= 0;
 }
 
 static int content(const struct save *s, uint64_t *hash, int *blank)

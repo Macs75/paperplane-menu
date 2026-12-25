@@ -56,20 +56,40 @@ static long long newest_state(const char *dir, const char *rom)
 	return best;
 }
 
+/* sys's own folder in Saves or States into own, the one from before into old: 1 while that one is there and ours. */
+static int both_folders(const char *root, int states, const struct pp_system *sys, char *own, size_t len, char old[PATH_CAP])
+{
+	const char *parent = states ? "States" : "Saves";
+	snprintf(own, len, "%s/%s/%s", root, parent, sys->folder);
+	if (!pp_folder_moved(sys)) return 0;
+	snprintf(old, PATH_CAP, "%s/%s/%s", root, parent, sys->key);
+	return access(old, F_OK) == 0 && pp_rename_our_card();
+}
+
+int pp_saves_there(const char *root, const struct pp_system *sys, const char *rom)
+{
+	char own[PATH_CAP], old[PATH_CAP];
+	const int both = both_folders(root, 0, sys, own, sizeof own, old);
+	return pp_sn_there(own, sys, rom) || (both && pp_sn_there(old, sys, rom));
+}
+
+int pp_states_there(const char *root, const struct pp_system *sys, const char *rom)
+{
+	char own[PATH_CAP], old[PATH_CAP];
+	const int both = both_folders(root, 1, sys, own, sizeof own, old);
+	return newest_state(own, rom) >= 0 || (both && newest_state(old, rom) >= 0);
+}
+
 /* sys's folder in Saves or States for one of its games: its own; while the one from before is there
  * too, the one with the newer files of this game, so a save on both sides is never lost to the older. */
 static void folder_for(const char *root, int states, const struct pp_system *sys, const char *rom, char *out, size_t len)
 {
-	char parent[PATH_CAP / 2], old[PATH_CAP];
-	snprintf(parent, sizeof parent, "%s/%s", root, states ? "States" : "Saves");
-	snprintf(out, len, "%s/%s", parent, sys->folder);
-	if (!pp_folder_moved(sys)) return;
-	snprintf(old, sizeof old, "%s/%s", parent, sys->key);
-	if (access(old, F_OK) != 0 || !pp_rename_our_card()) return;
+	char old[PATH_CAP];
+	if (!both_folders(root, states, sys, out, len, old)) return;
 	const long long a = !rom ? -1 : states ? newest_state(old, rom) : pp_sn_newest(old, sys, rom);
 	const long long b = !rom ? -1 : states ? newest_state(out, rom) : pp_sn_newest(out, sys, rom);
 	/* A game with nothing on either side: where the rest is, so that a return to the version before finds it too. */
-	if (a > b || (a < 0 && b < 0 && access(out, F_OK) != 0)) snprintf(out, len, "%s", old);
+	if (a > b || (a < 0 && b < 0 && access(out, F_OK) != 0 && (states || pp_rename_holds_ours(old)))) snprintf(out, len, "%s", old);
 }
 
 void pp_saves_path(const char *root, const struct pp_system *sys, const char *rom, char *out, size_t len)

@@ -55,6 +55,11 @@ const char *pp_sn_newer(const struct pp_save_note *n, const char *root, const st
 
 /* The time of rom's newest save in dir, one of its system's save folders, or -1: none there. */
 long long pp_sn_newest(const char *dir, const struct pp_system *sys, const char *rom);
+/* 1 when rom has a save in dir, an empty file too. */
+int pp_sn_there(const char *dir, const struct pp_system *sys, const char *rom);
+/* The end of the one file sys's core writes itself in place of a .srm (".ngf"), or NULL. *in_zip: a zipped game's is
+ * named <zip>#<the file in it><end>. */
+const char *pp_sn_core_end(const struct pp_system *sys, int *in_zip);
 
 /* The note's key=value lines ("" for none): the length, or -1 when they do not fit. */
 int pp_sn_format(const struct pp_save_note *n, char *out, size_t len);
