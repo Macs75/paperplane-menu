@@ -23,6 +23,7 @@ void test_device_facts(void)
 	CHECK_EQ(d.record_supplies, 1); /* the four fixed files of 7.2 */
 	CHECK_EQ(d.text_step, 0);       /* "1" */
 	CHECK_EQ(d.sticks, -1);         /* as many as the joypad reports, whatever the built-in device's data */
+	CHECK_EQ(d.power_on_hold_ms, 0); /* no Tap to power */
 	CHECK_STR(d.device_name, "A10 Mini V4");
 	CHECK(!memcmp(&pp_cap, &d, sizeof d));
 	CHECK(!pp_supplies_by_type());
@@ -142,6 +143,29 @@ void test_device_facts(void)
 		f = d;
 		CHECK_EQ(pp_facts_parse(text, &f), 0);
 		CHECK_EQ(f.sticks, -1);
+	}
+
+	/* The power chip's factory hold (Tap to power): 128, 512, 1000 or 2000 ms, or "" for none; anything else leaves the
+	 * value. */
+	static const struct { const char *text; int ms; } holds[] = { { "128", 128 }, { "512", 512 }, { "1000", 1000 },
+		                                                      { "2000", 2000 }, { "", 0 } };
+	for (size_t i = 0; i < sizeof holds / sizeof holds[0]; i++) {
+		char text[48];
+		snprintf(text, sizeof text, "PP_POWER_ON_HOLD_MS='%s'\n", holds[i].text);
+		f = d;
+		f.power_on_hold_ms = 1;
+		CHECK_EQ(pp_facts_parse(text, &f), 1);
+		CHECK_EQ(f.power_on_hold_ms, holds[i].ms);
+	}
+	static const char *const bad_hold[] = { "PP_POWER_ON_HOLD_MS='100'", "PP_POWER_ON_HOLD_MS='01000'",
+	                                        "PP_POWER_ON_HOLD_MS='1000 '", "PP_POWER_ON_HOLD_MS=1000" };
+	for (size_t i = 0; i < sizeof bad_hold / sizeof bad_hold[0]; i++) {
+		char text[64];
+		snprintf(text, sizeof text, "%s\n", bad_hold[i]);
+		f = d;
+		f.power_on_hold_ms = 1000;
+		CHECK_EQ(pp_facts_parse(text, &f), 0);
+		CHECK_EQ(f.power_on_hold_ms, 1000);
 	}
 
 	/* The device's name (Settings > About): [A-Za-z0-9][A-Za-z0-9 .+-]{0,39}, nothing else. */

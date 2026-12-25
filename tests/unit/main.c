@@ -24,6 +24,7 @@ int main(void)
 	test_settings_psp_emulator();
 	test_settings_game_list();
 	test_settings_menu_controls();
+	test_settings_tap_to_power();
 	test_settings_choices();
 	test_settings_focus();
 	test_settings_diag_logs();

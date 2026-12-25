@@ -40,6 +40,7 @@
 #include "readahead.h"
 #include "testlog.h"
 #include "diag_logs.h"
+#include "power_hold.h"
 #include "kernel_file.h"
 #include "ports.h"
 #include "gamescard.h"
@@ -74,6 +75,7 @@ static const char *g_kfile_why;
 static int g_psplog_wanted;
 static char g_port_log[512];
 static int g_diag_wanted, g_diag_value;
+static int g_phold_wanted, g_phold_on;
 static int g_sync_wanted;
 static int g_note_wanted;
 static unsigned g_finish_seq, g_finish_done;
@@ -302,6 +304,15 @@ void pp_worker_diag_logs(int on)
 	pthread_mutex_lock(&g_m);
 	g_diag_wanted = 1;
 	g_diag_value = on;
+	pthread_cond_signal(&g_cv);
+	pthread_mutex_unlock(&g_m);
+}
+
+void pp_worker_power_hold(int on)
+{
+	pthread_mutex_lock(&g_m);
+	g_phold_wanted = 1;
+	g_phold_on = on;
 	pthread_cond_signal(&g_cv);
 	pthread_mutex_unlock(&g_m);
 }
@@ -993,7 +1004,7 @@ static void card_start(const char *root)
 static int due_locked(void)
 {
 	if (g_flush_wanted || g_settings_dirty || g_copy_wanted || g_kfile_why || g_hk_wanted || g_sync_wanted ||
-	    g_psplog_wanted || g_diag_wanted || g_port_log[0])
+	    g_psplog_wanted || g_diag_wanted || g_phold_wanted || g_port_log[0])
 		return 1;
 	if (g_reset_seq != g_reset_done || g_card_job != CARD_JOB_NONE) return 1;
 	if (g_note_wanted && !g_paused && !g_parked) return 1;
@@ -1239,6 +1250,8 @@ loop:;
 		memcpy(port_log, g_port_log, sizeof port_log); g_port_log[0] = 0;
 		int do_diag = g_diag_wanted, diag_value = g_diag_value;
 		g_diag_wanted = 0;
+		int do_phold = g_phold_wanted, phold_on = g_phold_on;
+		g_phold_wanted = 0;
 		int do_sync = g_sync_wanted; g_sync_wanted = 0;
 		int do_hk = g_hk_wanted, hk_right = g_hk_right;
 		g_hk_wanted = 0;
@@ -1260,6 +1273,7 @@ loop:;
 		}
 		pthread_mutex_unlock(&g_m);
 
+		if (do_phold) pp_power_hold_apply(phold_on);
 		if (do_save) save_settings(root, &set_copy);
 		if (do_copy) copy_ra_log(root, ra, crashed);
 		if (do_diag) {

@@ -233,6 +233,10 @@ msgid "Show menu controls"
 msgstr ""
 
 #: src/core/settings.c
+msgid "Tap to power"
+msgstr ""
+
+#: src/core/settings.c
 #, c-format
 msgid "%d s"
 msgstr ""
@@ -616,6 +620,10 @@ msgstr ""
 
 #: src/core/ui.c
 msgid "Plays preview video when selecting games"
+msgstr ""
+
+#: src/core/ui.c
+msgid "Turns on with a short press"
 msgstr ""
 
 #: src/core/ui.c

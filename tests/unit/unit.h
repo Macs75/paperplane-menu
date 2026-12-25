@@ -76,6 +76,7 @@ void test_settings_update_channel(void);
 void test_settings_psp_emulator(void);
 void test_settings_game_list(void);
 void test_settings_menu_controls(void);
+void test_settings_tap_to_power(void);
 void test_settings_choices(void);
 void test_settings_focus(void);
 void test_resume(void);

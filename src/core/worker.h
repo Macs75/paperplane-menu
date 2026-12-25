@@ -138,6 +138,9 @@ void pp_worker_kernel_file(const char *why);
 void pp_worker_port_log(const char *script);
 /* Settings > Diagnostic logs changed: the worker applies it (diag_logs.h pp_diag_apply, the record now when on). */
 void pp_worker_diag_logs(int on);
+/* Settings > Tap to power changed: the worker writes it to the power chip (power_hold.h pp_power_hold_apply), the last
+ * value asked for. */
+void pp_worker_power_hold(int on);
 /* After a game, with standalone PPSSPP on the image: the hotkeys in step (hotkeys.h pp_hk_sync; from_ppsspp after a
  * standalone game), right_stick as the menu's thread found it. */
 void pp_worker_hotkeys(int from_ppsspp, int right_stick);

@@ -174,6 +174,10 @@ msgid "Show menu controls"
 msgstr "显示按键提示"
 
 #: src/core/settings.c
+msgid "Tap to power"
+msgstr "轻触开机"
+
+#: src/core/settings.c
 msgid "Theme"
 msgstr "主题"
 
@@ -622,6 +626,10 @@ msgstr "仅显示此主机的游戏"
 #: src/core/ui.c
 msgid "Plays preview video when selecting games"
 msgstr "选择游戏时播放预览视频"
+
+#: src/core/ui.c
+msgid "Turns on with a short press"
+msgstr "短按即可开机"
 
 #: src/core/ui.c src/features/files_screen.c src/features/scraper_screen.c
 msgid "A Select    B Back"

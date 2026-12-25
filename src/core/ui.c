@@ -46,6 +46,7 @@
 #include "bt.h"
 #include "bt_screen.h"
 #include "ports.h"
+#include "power_hold.h"
 #include "psp_sa.h"
 #include "screensaver.h"
 #include "shelf.h"
@@ -136,6 +137,7 @@
 #define HINT_RECENT           N_("Enables the recent games menu")
 #define HINT_ONE_CONSOLE      N_("Only shows this console's games")
 #define HINT_VIDEO            N_("Plays preview video when selecting games")
+#define HINT_TAP_TO_POWER     N_("Turns on with a short press")
 /* "Install PortMaster" (ports.h), after File transfer, on an image with Ports and Wi-Fi (it
  * downloads; without Wi-Fi PortMaster is copied from a computer) while Roms/ports/PortMaster.sh is missing
  * (looked at when Settings opens). */
@@ -491,7 +493,7 @@ static int settings_check(char *why, size_t whylen)
 	for (size_t i = 0; i < sizeof hints / sizeof hints[0]; i++)
 		PP_LAYOUT_RULE(pp_layout_cols_fit(pp_tr(hints[i]), FOOT_COLS - HINT_COLS), "Settings: a hint does not fit its line");
 	/* These in the smaller font where they need it (draw_settings), rather than all of Settings a step smaller. */
-	static const char *const what[] = { HINT_RECENT, HINT_ONE_CONSOLE, HINT_VIDEO, HINT_NEEDS_VIDEO };
+	static const char *const what[] = { HINT_RECENT, HINT_ONE_CONSOLE, HINT_VIDEO, HINT_NEEDS_VIDEO, HINT_TAP_TO_POWER };
 	for (size_t i = 0; i < sizeof what / sizeof what[0]; i++)
 		PP_LAYOUT_RULE(line_fits(pp_tr(what[i]), (FOOT_COLS - HINT_COLS) * BODY_CW), "Settings: a hint does not fit its line");
 	/* the address alone where the full hint does not fit (Large text) */
@@ -762,11 +764,11 @@ static const char *home_hints(const char *hints)
  * hotkeys (hotkeys.h). Apps: the rows that open something. row_kind(i) is what row i of the tab on show is: a
  * pp_setting_id or a ROW_* above. */
 #define ROW_END (-1)
-#define ROWS_MAX 23 /* the longest tab's rows and its ROW_END: General */
+#define ROWS_MAX 24 /* the longest tab's rows and its ROW_END: General */
 static const int g_tab_rows[TAB_COUNT][ROWS_MAX] = {
 	{ SET_VOLUME, SET_BRIGHTNESS, SET_BUTTON_SOUNDS, SET_SCREENSAVER, SET_SCREENSAVER_SOUND, SET_SCREEN_OFF, SET_SLEEP_AFTER, SET_SLEEP_POWEROFF,
-	  SET_POWER_BUTTON, SET_RESUME_GAME, SET_GAME_SWITCHER, SET_FOCUS, SET_PSP_EMULATOR, ROW_CARD, SET_CLOCK, SET_TIME_ZONE, ROW_TIME_AUTO,
-	  SET_LANGUAGE, SET_DIAG_LOGS, SET_UPDATE_CHANNEL, ROW_UPDATE, ROW_ABOUT, ROW_END },
+	  SET_POWER_BUTTON, SET_TAP_TO_POWER, SET_RESUME_GAME, SET_GAME_SWITCHER, SET_FOCUS, SET_PSP_EMULATOR, ROW_CARD, SET_CLOCK, SET_TIME_ZONE,
+	  ROW_TIME_AUTO, SET_LANGUAGE, SET_DIAG_LOGS, SET_UPDATE_CHANNEL, ROW_UPDATE, ROW_ABOUT, ROW_END },
 	{ SET_THEME, SET_GAME_LIST, SET_BACKGROUND, SET_ACCENT, SET_FONT, SET_TEXT_SIZE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_MENU_CONTROLS,
 	  ROW_END },
 	{ ROW_WIFI, ROW_BT, ROW_SSH, ROW_TAILSCALE, ROW_SYNCTHING, ROW_END },
@@ -782,7 +784,8 @@ _Static_assert(sizeof ui.tab_sel / sizeof ui.tab_sel[0] == TAB_COUNT, "a selecte
 
 /* Whether the device has the row. Wi-Fi, SSH, the time and file transfer: on an image whose base has them (wifi.h,
  * xfer_screen.h). Bluetooth: PaperPlane's (bt.h). Power off delay: with rtc1's wake alarm on the
- * H700 (PP_WAKE_ALARM_RTC1, sleep_h700.h), always on the RK3326 (rtc0's). Resume game and the RetroArch rows: with games; PSP emulator: with standalone PPSSPP (psp_sa.h); Show preview video and its audio: with box art and
+ * H700 (PP_WAKE_ALARM_RTC1, sleep_h700.h), always on the RK3326 (rtc0's). Tap to power: where the device's power chip
+ * has the setting (power_hold.h). Resume game and the RetroArch rows: with games; PSP emulator: with standalone PPSSPP (psp_sa.h); Show preview video and its audio: with box art and
  * clips; Files: where the file rules hold. Install PortMaster: with
  * Ports (ports.h) and Wi-Fi (it downloads; without Wi-Fi PortMaster is copied from a computer) while
  * Roms/ports/PortMaster.sh is missing (looked at when Settings opens). The rest: everywhere. */
@@ -810,6 +813,8 @@ static int row_shown(int kind)
 		return 1;
 	case SET_PSP_EMULATOR: /* an image with standalone PPSSPP (psp_sa.h) */
 		return pp_psp_sa_available();
+	case SET_TAP_TO_POWER:
+		return pp_power_hold_available();
 	case SET_GAME_VIDEO: case SET_GAME_VIDEO_AUDIO:
 		return 1;
 	case SET_GAME_LIST: /* a theme with Flip, its pack read (flip.h) */
@@ -874,7 +879,8 @@ static void log_settings_rows(void)
 		{ SET_LANGUAGE, "language" }, { SET_VOLUME, "volume" },
 		{ SET_BUTTON_SOUNDS, "button-sounds" }, { SET_SCREENSAVER_SOUND, "screensaver-sound" }, { SET_SCREENSAVER, "screensaver" },
 		{ SET_BRIGHTNESS, "brightness" }, { SET_SCREEN_OFF, "screen-off" }, { SET_SLEEP_AFTER, "sleep-after" },
-		{ SET_SLEEP_POWEROFF, "auto-off" }, { SET_POWER_BUTTON, "power-button" }, { SET_RESUME_GAME, "resume-game" },
+		{ SET_SLEEP_POWEROFF, "auto-off" }, { SET_POWER_BUTTON, "power-button" }, { SET_TAP_TO_POWER, "tap-to-power" },
+		{ SET_RESUME_GAME, "resume-game" },
 		{ SET_GAME_SWITCHER, "game-switcher" }, { SET_FOCUS, "focus" }, { SET_PSP_EMULATOR, "psp-emulator" },
 		{ SET_CLOCK, "clock" }, { SET_TIME_ZONE, "time-zone" }, { ROW_TIME_AUTO, "time-auto" }, { SET_DIAG_LOGS, "diag-logs" },
 		{ SET_GAME_VIDEO, "game-video" }, { SET_GAME_VIDEO_AUDIO, "game-video-audio" }, { SET_MENU_CONTROLS, "menu-controls" }, { SET_THEME, "theme" },
@@ -4193,6 +4199,7 @@ static void draw_settings(void)
 	                  : kind == SET_SCREENSAVER ? HINT_FROM_KEY : kind == SET_SLEEP_POWEROFF ? HINT_FROM_SLEEP
 	                  : kind == SET_SCREENSAVER_SOUND ? (pp_setting_locked(ui.set, SET_SCREENSAVER_SOUND) ? HINT_NEEDS_SAVER : HINT_SAVER_SOUND)
 	                  : kind == SET_GAME_SWITCHER ? HINT_RECENT : kind == SET_FOCUS ? HINT_ONE_CONSOLE : kind == SET_GAME_VIDEO ? HINT_VIDEO
+	                  : kind == SET_TAP_TO_POWER ? HINT_TAP_TO_POWER
 	                  : kind == SET_GAME_VIDEO_AUDIO && pp_setting_locked(ui.set, SET_GAME_VIDEO_AUDIO) ? HINT_NEEDS_VIDEO
 	                  : kind == SET_SLEEP_AFTER ? (pp_setting_locked(ui.set, SET_SLEEP_AFTER) ? HINT_NEEDS_SCREEN_OFF : HINT_FROM_SCREEN_OFF)
 	                  : NULL;
@@ -4203,6 +4210,13 @@ static void draw_settings(void)
 	                 : kind == ROW_RA_RESET ? (atomic_load(&pp_startup.ra_saved) ? T("Saved settings in use") : T("Defaults in use"))
 	                 : kind > ROW_HK(PP_HK_HOTKEY) && kind < ROW_HK_RESET && hk_hint[0] ? hk_hint
 	                 : net_hint[0] ? net_hint : NULL;
+#ifdef PP_HOST
+	static char logged_hint[128] = "-"; /* host tests only: a setting row's hint, once a change (never a network row's) */
+	if (kind >= 0 && kind < SET_COUNT && strcmp(logged_hint, hint ? hint : "")) {
+		snprintf(logged_hint, sizeof logged_hint, "%s", hint ? hint : "");
+		pp_log("host settings_hint %s", logged_hint);
+	}
+#endif
 	if (hint) { /* the info icon, a gap, the hint: HINT_COLS columns before the text; a long one in the smaller font */
 		const int room = (FOOT_COLS - HINT_COLS) * BODY_CW;
 		const struct pp_font *f = pp_layout_line_font((int)pp_text_cols(hint), room);

@@ -1918,9 +1918,7 @@ def _settings_values(c):
     few_systems(c)
     s = OPEN + "press START\n"  # Volume, the first row
     one = "press RIGHT\nsnap {0}-right\npress LEFT\npress LEFT\nsnap {0}-left\npress RIGHT\npress DOWN\n"
-    for kind in ("volume", "brightness", "button_sounds", "screensaver", "screensaver_sound", "screen_off", "sleep_after",
-                 "auto_off", "power_button",
-                 "resume_game", "game_switcher", "focus", "clock", "time_zone"):
+    for kind in c.tabs()[0][1][:c.tabs()[0][1].index("time_zone") + 1]:  # Volume to Time zone
         s += one.format(kind)
     # Appearance: Theme, Background, Accent colour, Font. Left twice on Theme reaches Cart: its look once its values are
     # read, and its artwork message (Right closes it and goes on).

@@ -817,7 +817,99 @@ class TestResumeH700(Base):
         r = self.go("waitall\npress START\n" + "press DOWN\n" * 8 + "press RIGHT\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertGreaterEqual(at_ms(r.stdout, "settings_saved") - at_ms(r.stdout, "host settings_rows"), 1500)  # the debounce
-        self.assertTrue(read(os.path.join(self.games, "PaperPlane", "settings.txt")).endswith("resume_game=off\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\n"))
+        self.assertTrue(read(os.path.join(self.games, "PaperPlane", "settings.txt")).endswith("resume_game=off\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"))
+
+
+# PaperPlane's pphold as a stand-in: logs its argument, exits $FAKE_PPHOLD_RC (0 without it).
+FAKE_PPHOLD = """#!/bin/sh
+printf '%s\\n' "$*" >>"$PAPERPLANE_RUN/pphold.calls"
+exit ${FAKE_PPHOLD_RC:-0}
+"""
+
+
+class TestTapToPower(Base):
+    """Settings > General > Tap to power (src/features/power_hold.h): right under "Power button (hold)" on an image with
+    PaperPlane's pphold and a device whose facts give the power chip's factory hold; On by default and for a settings
+    file from before it; a change runs pphold at once with 128 ms (On) or the factory hold (Off), on the worker."""
+
+    def setUp(self):
+        super().setUp()
+        self.pphold = os.path.join(self.tmp, "pphold")
+        exec_cache.install(self.pphold, FAKE_PPHOLD)
+        self.calls = os.path.join(self.run_dir, "pphold.calls")
+
+    def rows(self, out):
+        import test_menu
+        return test_menu.settings_rows(out)
+
+    def open_row(self, env=None):
+        """Settings opened, then down to Tap to power: (the script so far, the rows)."""
+        r = self.go("waitall\npress START\nwaitlog host settings_rows\nquit\n", env=dict(env or {}, PP_PPHOLD=self.pphold))
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        rows = self.rows(r.stdout)
+        self.assertIn("tap-to-power", rows)
+        return "waitall\npress START\nwaitlog host settings_rows\n" + "press DOWN\n" * (rows.index("tap-to-power") - 1), rows
+
+    def written(self):
+        return read(self.calls).splitlines() if os.path.exists(self.calls) else []
+
+    def test_under_power_button_on_by_default_and_written_on_change(self):
+        script, rows = self.open_row()
+        self.assertEqual(rows[rows.index("power-button") + 1], "tap-to-power")
+        self.assertEqual(self.written(), [], "nothing written when Settings opens")
+        r = self.go(script + "waitlog host settings_hint Turns on with a short press\n"
+                    "press RIGHT\nwaitlog power_hold ms=1000 rc=0\npress LEFT\nwaitlog power_hold ms=128 rc=0\n"
+                    "press RIGHT\nwaitlog power_hold ms=1000 rc=0\nwaitlog settings_saved\nquit\n", env={"PP_PPHOLD": self.pphold})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.written(), ["1000", "128", "1000"])
+        self.assertIn("\ntap_to_power=off\n", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
+
+    def test_a_file_from_before_the_setting_has_it_on(self):
+        script, _rows = self.open_row()
+        write(os.path.join(self.games, "PaperPlane", "settings.txt"), "volume=5\npower_button=off\n")
+        r = self.go(script + "press RIGHT\nwaitlog power_hold ms=1000\nquit\n", env={"PP_PPHOLD": self.pphold})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.written(), ["1000"])
+        write(os.path.join(self.games, "PaperPlane", "settings.txt"), "volume=5\ntap_to_power=off\n")
+        r = self.go(script + "press RIGHT\nwaitlog power_hold ms=128\nquit\n", env={"PP_PPHOLD": self.pphold})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.written(), ["1000", "128"])
+
+    def test_off_is_the_devices_factory_hold(self):
+        env = facts_env(self.tmp, "PP_POWER_ON_HOLD_MS='2000'\n")
+        script, _rows = self.open_row(env)
+        r = self.go(script + "press RIGHT\nwaitlog power_hold ms=2000 rc=0\nquit\n", env=dict(env, PP_PPHOLD=self.pphold))
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.written(), ["2000"])
+
+    def test_a_failing_writer_is_logged_and_the_setting_kept(self):
+        script, _rows = self.open_row()
+        r = self.go(script + "press RIGHT\nwaitlog power_hold ms=1000 rc=1\nwaitlog settings_saved\nquit\n",
+                    env={"PP_PPHOLD": self.pphold, "FAKE_PPHOLD_RC": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("\ntap_to_power=off\n", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
+
+    def test_the_hint_in_each_language(self):
+        import test_menu
+        script, _rows = self.open_row()
+        for lang, hint in (("es", "Se enciende con una pulsación corta"), ("pt", "Liga com um toque curto"),
+                           ("zh", "短按即可开机")):
+            with self.subTest(lang=lang):
+                write(os.path.join(self.games, "PaperPlane", "settings.txt"), f"language={lang}\n")
+                r = self.go(script + f"waitlog host settings_hint {hint}\nquit\n",
+                            env={"PP_PPHOLD": self.pphold, "PP_LANG_DIR": test_menu.LANG_DIR,
+                                 "PP_CJK_FONT": test_menu.CJK_FONT, "PP_FONT_DIR": test_menu.FONT_DIR})
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+
+    def test_no_row_without_pphold_or_a_factory_hold(self):
+        for env in ({}, dict(facts_env(self.tmp, "PP_POWER_ON_HOLD_MS=''\n"), PP_PPHOLD=self.pphold)):
+            with self.subTest(env=sorted(env)):
+                r = self.go("waitall\npress START\nwaitlog host settings_rows\nquit\n", env=env)
+                self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+                rows = self.rows(r.stdout)
+                self.assertIn("power-button", rows)
+                self.assertNotIn("tap-to-power", rows)
+        self.assertEqual(self.written(), [])
 
 
 class TestDeviceFacts(Base):

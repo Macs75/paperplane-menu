@@ -311,6 +311,9 @@ class Card:
             # rtc1, as on the device: the Power off delay row (src/chip/h700/sleep_h700.h)
             write(os.path.join(self.sysfs, "class", "rtc", "rtc1", "since_epoch"), "5000\n")
             write(os.path.join(self.sysfs, "class", "rtc", "rtc1", "wakealarm"), "\n")
+            # PaperPlane's pphold, as on every H700 image: the Tap to power row (src/features/power_hold.h)
+            script_file(os.path.join(tmp, "pphold"), "#!/bin/sh\nexit 0\n")
+            self.env["PP_PPHOLD"] = os.path.join(tmp, "pphold")
         self.battery(87, "Discharging")
         self.auto = []      # frames main.c writes itself: launching, back, poweroff, restart, first
         self.first_start = False  # a scene of the first start: no settings file (--lang writes none)
@@ -546,7 +549,7 @@ class Card:
     def tabs(self):
         """Settings' tabs shown and their rows, in order (src/core/ui.c g_tab_rows, row_shown)."""
         general = ["volume", "brightness", "button_sounds", "screensaver", "screensaver_sound", "screen_off", "sleep_after",
-                   "auto_off", "power_button",
+                   "auto_off", "power_button"] + (["tap_to_power"] if self.h700 else []) + [
                    "resume_game", "game_switcher", "focus"] + (["card"] if self.card_on else []) + ["clock", "time_zone"] + (["time_auto"] if self.time_on else []) + \
                   ["language", "diag_logs"] + \
                   (["update_channel"] if self.update_on and self.wifi_on and self.curl_found() else []) + \

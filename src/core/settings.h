@@ -40,6 +40,8 @@ struct pp_settings {
 	int sleep_poweroff_s; /* "Power off delay": 0 is never. Time asleep before powering off; 5 m, 10 m,
 	                         15 m (the default), 30 m, 1 h, 2 h, 4 h or 8 h */
 	int power_button;     /* enum pp_power_button: what holding Power does */
+	int tap_to_power;     /* "Tap to power": 1 on (the default), the power chip's shortest power-on hold, else its factory
+	                         one (power_hold.h); only where the device has it */
 	int clock;            /* enum pp_clock */
 	int time_zone;        /* an index into pp_zones (tz.h): "Time zone" */
 	int game_video;       /* "Show preview video": play a game's clip in the art area. 1 on */
@@ -127,6 +129,7 @@ int pp_settings_parse(struct pp_settings *s, const char *text, size_t len);
 /* Update channel adds update_channel (stable | beta): a file without it has Stable. */
 /* One-console mode adds focus (off | a system's folder): a file without it has Off. */
 /* Show menu controls adds menu_controls (on | off): a file without it has On. */
+/* Tap to power adds tap_to_power (on | off): a file without it has On. */
 /* Themes: theme=<id>; background, accent and font are "theme" or a palette's, preset's or font's word; theme_roles=
  * <role>:<rrggbb>,... (every role of theme.h, once each; else the line is ignored) and theme_font=<font word>, written
  * after the other lines for a theme other than Hangar once known. A file without them has hangar-list and Theme. */
@@ -141,7 +144,7 @@ enum pp_setting_id {
 	SET_GAME_SWITCHER, SET_PSP_EMULATOR, SET_CLOCK, SET_TIME_ZONE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_THEME, SET_BACKGROUND, SET_ACCENT, SET_FONT,
 	SET_TEXT_SIZE,
 	SET_BUTTON_SOUNDS, SET_DIAG_LOGS, SET_LANGUAGE, SET_SCREENSAVER_SOUND, SET_SCREENSAVER, SET_GAME_LIST, SET_UPDATE_CHANNEL,
-	SET_FOCUS, SET_MENU_CONTROLS, SET_COUNT
+	SET_FOCUS, SET_MENU_CONTROLS, SET_TAP_TO_POWER, SET_COUNT
 };
 /* The label and the value as shown, in the language in force (lang.h); for example "1 m". The time zone's shows its
  * offset now (tz.h); the language's is its own name. */

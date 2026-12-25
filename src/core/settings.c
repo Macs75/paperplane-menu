@@ -54,6 +54,7 @@ void pp_settings_defaults(struct pp_settings *s)
 	s->game_switcher = 1;
 	s->button_sounds = 1;
 	s->menu_controls = 1;
+	s->tap_to_power = 1;
 	s->psp_emulator = PSP_STANDALONE;
 	s->diag_choice = -1;
 	s->language = PP_LANG_EN;
@@ -247,6 +248,9 @@ static int parse_line(struct pp_settings *s, char *line)
 	} else if (!strcmp(k, "menu_controls")) {
 		int b = on_off(v);
 		if (b >= 0) s->menu_controls = b;
+	} else if (!strcmp(k, "tap_to_power")) {
+		int b = on_off(v);
+		if (b >= 0) s->tap_to_power = b;
 	} else if (!strcmp(k, "diag_logs")) {
 		int b = on_off(v);
 		if (b >= 0) s->diag_choice = b;
@@ -315,7 +319,7 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 		"volume=%d\nbrightness=%d\nscreen_off_s=%d\nsleep_after_s=%d\nsleep_poweroff_s=%d\npower_button=%s\n"
 		"clock=%s\ntime_zone=%s\ngame_video=%s\ngame_video_audio=%s\ntheme=%s\nbackground=%s\naccent=%s\nfont=%s\ntext_size=%s\nresume_game=%s\n"
 		"game_switcher=%s\nbutton_sounds=%s\npsp_emulator=%s\n%s%s%slanguage=%s\nscreensaver_s=%d\n"
-		"screensaver_sound=%d\n%s%s%sbt_volume=%d\nupdate_channel=%s\nfocus=%s\nmenu_controls=%s\n",
+		"screensaver_sound=%d\n%s%s%sbt_volume=%d\nupdate_channel=%s\nfocus=%s\nmenu_controls=%s\ntap_to_power=%s\n",
 		s->volume, s->brightness, s->screen_off_s, s->sleep_after_s, s->sleep_poweroff_s,
 		s->power_button == PWR_OFF_NOW ? "off" : "ask", clock[s->clock >= 0 && s->clock <= 2 ? s->clock : 0],
 		pp_zones[s->time_zone >= 0 && s->time_zone < pp_zone_count ? s->time_zone : pp_zone_utc()].id, s->game_video ? "on" : "off", s->game_video_audio ? "on" : "off",
@@ -329,7 +333,8 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 		pp_langs[s->language >= 0 && s->language < PP_LANG_COUNT ? s->language : PP_LANG_EN].code, s->screensaver_s,
 		s->screensaver_sound, s->game_list >= 0 ? "game_list=" : "", s->game_list < 0 ? "" : s->game_list == PP_GAME_LIST_FLIP ? "flip" : "shelf",
 		s->game_list >= 0 ? "\n" : "", s->bt_volume,
-		s->update_channel == PP_UPDATE_BETA ? "beta" : "stable", s->focus[0] ? s->focus : "off", s->menu_controls ? "on" : "off");
+		s->update_channel == PP_UPDATE_BETA ? "beta" : "stable", s->focus[0] ? s->focus : "off", s->menu_controls ? "on" : "off",
+		s->tap_to_power ? "on" : "off");
 	if (n < 0 || (size_t)n >= len) return -1;
 	/* The theme's own roles and body font, once known, for a theme other than Hangar. */
 	if (!pp_theme_is_hangar(s->theme) && s->theme_roles_ok) {
@@ -365,6 +370,7 @@ const char *pp_setting_label(enum pp_setting_id id)
 		N_("Update channel"),
 		N_("One-console mode"),
 		N_("Show menu controls"),
+		N_("Tap to power"),
 	};
 	return id < SET_COUNT ? pp_tr(labels[id]) : "";
 }
@@ -526,6 +532,7 @@ void pp_setting_value(const struct pp_settings *s, enum pp_setting_id id, char *
 	case SET_GAME_VIDEO: snprintf(out, len, "%s", s->game_video ? T("On") : T("Off")); break;
 	case SET_GAME_VIDEO_AUDIO: snprintf(out, len, "%s", s->game_video_audio ? T("On") : T("Off")); break;
 	case SET_MENU_CONTROLS: snprintf(out, len, "%s", s->menu_controls ? T("On") : T("Off")); break;
+	case SET_TAP_TO_POWER: snprintf(out, len, "%s", s->tap_to_power ? T("On") : T("Off")); break;
 	case SET_THEME: snprintf(out, len, "%s", pp_theme_name(pp_theme_shown(s))); break;
 	case SET_GAME_LIST: snprintf(out, len, "%s", pp_settings_flip(s, s->theme_flip) ? T("Flip") : T("Shelf")); break;
 	case SET_TEXT_SIZE: snprintf(out, len, "%s", s->text_size == 1 ? T("Large") : T("Normal")); break;
@@ -677,6 +684,7 @@ int pp_setting_step(struct pp_settings *s, enum pp_setting_id id, int dir)
 	case SET_GAME_VIDEO: s->game_video = !s->game_video; return 1;
 	case SET_GAME_VIDEO_AUDIO: s->game_video_audio = !s->game_video_audio; return 1;
 	case SET_MENU_CONTROLS: s->menu_controls = !s->menu_controls; return 1;
+	case SET_TAP_TO_POWER: s->tap_to_power = !s->tap_to_power; return 1;
 	default: /* round the choices, both ways */
 		n = pp_setting_choices(s, id);
 		if (n) pp_setting_choose(s, id, ((pp_setting_choice(s, id) + (dir > 0 ? 1 : -1)) % n + n) % n);

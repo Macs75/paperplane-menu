@@ -934,6 +934,7 @@ static void apply_setting(enum pp_setting_id id)
 		pp_fonts_select(pp_ui_body_font());
 		break;
 	case SET_DIAG_LOGS: pp_worker_diag_logs(pp_settings_diag_on(&g_set)); break;
+	case SET_TAP_TO_POWER: pp_worker_power_hold(g_set.tap_to_power); break;
 	case SET_UPDATE_CHANNEL: /* with no choice made, Diagnostic logs follows the channel */
 		if (g_set.diag_choice < 0) pp_worker_diag_logs(pp_settings_diag_on(&g_set));
 		break;

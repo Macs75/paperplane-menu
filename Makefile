@@ -77,6 +77,8 @@ SRC_NET = src/features/netapps.c src/features/netapps_screen.c src/features/help
 # test boot (src/features/net_mask.h): the worker, after a game. Settings > Diagnostic logs (src/features/diag_logs.h):
 # the worker, after the first frame, and only with the setting on.
 SRC_LOGS = src/features/log_prune.c src/features/net_mask.c src/features/diag_logs.c src/features/kernel_file.c
+# Settings > Tap to power (src/features/power_hold.h): the worker runs pphold when the setting changes.
+SRC_POWER_HOLD = src/features/power_hold.c
 # Files (src/features/files_screen.h, src/features/fileops.h), last: its thread starts the first time the screen
 # opens, never at the menu's start.
 SRC_FILES = src/features/fileops.c src/features/files_screen.c
@@ -107,10 +109,10 @@ SRC_ITEST = src/features/input_test.c
 # The first start's theme picker (src/features/theme_picker.h), after that: only a start without a saved theme runs it.
 SRC_PICKER = src/features/theme_picker.c
 SRC_DEVICE = $(SRC_COMMON) src/platform/linux/display_fb.c src/platform/linux/input_evdev.c src/platform/linux/platform_linux.c $(SRC_MEDIA) $(SRC_PREVIEW) $(SRC_GRID) $(SRC_HINTS) $(SRC_RA) \
-  $(SRC_WIFI) src/features/wifi_hook.c $(SRC_LOGS) $(SRC_FILES) $(SRC_XFER) $(SRC_UPDATE) $(SRC_NET) $(PLAT_SRC_DEVICE) $(SRC_THEME) $(SRC_VSYNC) $(SRC_RESUME) $(SRC_GAMESCARD) $(SRC_SAVES) $(SRC_SWITCHER) $(SRC_PSP) \
+  $(SRC_WIFI) src/features/wifi_hook.c $(SRC_LOGS) $(SRC_POWER_HOLD) $(SRC_FILES) $(SRC_XFER) $(SRC_UPDATE) $(SRC_NET) $(PLAT_SRC_DEVICE) $(SRC_THEME) $(SRC_VSYNC) $(SRC_RESUME) $(SRC_GAMESCARD) $(SRC_SAVES) $(SRC_SWITCHER) $(SRC_PSP) \
   $(SRC_ITEST) $(SRC_PICKER)
 SRC_HOST = $(SRC_COMMON) src/platform/host/display_fake.c src/platform/host/input_fake.c src/platform/host/platform_host.c $(SRC_MEDIA) $(SRC_PREVIEW) $(SRC_GRID) $(SRC_HINTS) $(SRC_RA) \
-  $(SRC_WIFI) $(SRC_LOGS) $(SRC_FILES) $(SRC_XFER) $(SRC_UPDATE) $(SRC_NET) $(PLAT_SRC_HOST) $(SRC_THEME) $(SRC_VSYNC) $(SRC_RESUME) $(SRC_GAMESCARD) $(SRC_SAVES) $(SRC_SWITCHER) $(SRC_PSP) \
+  $(SRC_WIFI) $(SRC_LOGS) $(SRC_POWER_HOLD) $(SRC_FILES) $(SRC_XFER) $(SRC_UPDATE) $(SRC_NET) $(PLAT_SRC_HOST) $(SRC_THEME) $(SRC_VSYNC) $(SRC_RESUME) $(SRC_GAMESCARD) $(SRC_SAVES) $(SRC_SWITCHER) $(SRC_PSP) \
   $(SRC_ITEST) $(SRC_PICKER)
 # tests/unit/: one file a module (unit.h).
 UNIT_TESTS = tests/unit/main.c tests/unit/helpers.c tests/unit/settings_test.c tests/unit/resume_test.c tests/unit/idle_test.c tests/unit/battery_test.c tests/unit/media_index_test.c tests/unit/port_art_test.c tests/unit/theme_test.c tests/unit/hints_test.c \

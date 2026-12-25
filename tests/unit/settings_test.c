@@ -35,7 +35,7 @@ void test_settings(void)
 	CHECK_STR(buf, "volume=0\nbrightness=3\nscreen_off_s=60\nsleep_after_s=900\nsleep_poweroff_s=0\npower_button=off\n"
 	               "clock=12\ntime_zone=Asia/Kolkata\ngame_video=on\ngame_video_audio=on\ntheme=hangar-list\n"
 	               "background=theme\naccent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\n"
-	               "language=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\n");
+	               "language=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n");
 	pp_settings_defaults(&t);
 	pp_settings_parse(&t, buf, (size_t)n);
 	CHECK(!memcmp(&s, &t, sizeof s));
@@ -278,7 +278,7 @@ void test_settings_view_accent(void)
 	CHECK(n > 0 && !strncmp(buf, older, strlen(older)));
 	CHECK_STR(buf + strlen(older), "theme=hangar-list\nbackground=theme\naccent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\n"
 	                               "button_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\n"
-	                               "screensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\n");
+	                               "screensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n");
 	/* Theme and every preset and palette round trip, with the theme's own roles where it is not Hangar. */
 	static const char *const ids[] = { "hangar-list", "hangar-grid", "art-book-next", "pixel", "my-theme-2" };
 	for (size_t k = 0; k < sizeof ids / sizeof ids[0]; k++)
@@ -896,12 +896,38 @@ void test_settings_menu_controls(void)
 	CHECK(pp_setting_step(&s, SET_MENU_CONTROLS, -1)); CHECK_EQ(s.menu_controls, 0);
 }
 
+/* Tap to power: On by default and for a file without the line (one from before it); on | off; the row's text. */
+void test_settings_tap_to_power(void)
+{
+	struct pp_settings s, t;
+	char buf[1024], v[32];
+	pp_settings_defaults(&s);
+	CHECK_EQ(s.tap_to_power, 1);
+	parse(&s, "volume=3\npower_button=off\nmenu_controls=on\n");
+	CHECK_EQ(s.tap_to_power, 1);
+	parse(&s, "tap_to_power=no\ntap_to_power=\n"); /* not values: left as it was */
+	CHECK_EQ(s.tap_to_power, 1);
+	parse(&s, "tap_to_power=  off \t\r\n");
+	CHECK_EQ(s.tap_to_power, 0);
+	int n = pp_settings_format(&s, buf, sizeof buf);
+	CHECK(n > 0 && strstr(buf, "\nmenu_controls=on\ntap_to_power=off\n"));
+	pp_settings_defaults(&t);
+	pp_settings_parse(&t, buf, (size_t)n);
+	CHECK(!memcmp(&s, &t, sizeof s));
+	CHECK_STR(pp_setting_label(SET_TAP_TO_POWER), "Tap to power");
+	pp_setting_value(&s, SET_TAP_TO_POWER, v, sizeof v); CHECK_STR(v, "Off");
+	CHECK(pp_setting_step(&s, SET_TAP_TO_POWER, 1)); CHECK_EQ(s.tap_to_power, 1);
+	pp_setting_value(&s, SET_TAP_TO_POWER, v, sizeof v); CHECK_STR(v, "On");
+	CHECK(pp_setting_step(&s, SET_TAP_TO_POWER, -1)); CHECK_EQ(s.tap_to_power, 0);
+	CHECK(!pp_setting_locked(&s, SET_TAP_TO_POWER));
+}
+
 /* A setting's choices (the list A opens): from each, Right goes to the next and Left to the one before, by the value
  * shown; the lists that stop at their ends do. On and Off and the numbers have none. */
 void test_settings_choices(void)
 {
 	static const enum pp_setting_id none[] = { SET_VOLUME, SET_BRIGHTNESS, SET_SCREENSAVER_SOUND, SET_RESUME_GAME, SET_GAME_SWITCHER,
-		SET_BUTTON_SOUNDS, SET_DIAG_LOGS, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_MENU_CONTROLS };
+		SET_BUTTON_SOUNDS, SET_DIAG_LOGS, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_MENU_CONTROLS, SET_TAP_TO_POWER };
 	struct pp_settings s, t;
 	char v[96], w[96];
 	int lists = 0;

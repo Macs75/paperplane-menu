@@ -77,6 +77,18 @@ static int set_text_step(int *out, const char *v, size_t n)
 	return 1;
 }
 
+/* PaperPlane's pattern: "" (none) or 128, 512, 1000 or 2000. */
+static int set_hold(int *out, const char *v, size_t n)
+{
+	static const char *const ms[] = { "", "128", "512", "1000", "2000" };
+	for (size_t i = 0; i < sizeof ms / sizeof ms[0]; i++)
+		if (n == strlen(ms[i]) && !strncmp(v, ms[i], n)) {
+			*out = n ? atoi(ms[i]) : 0;
+			return 1;
+		}
+	return 0;
+}
+
 /* PaperPlane's pattern: [A-Za-z0-9][A-Za-z0-9 .+-]{0,39}. */
 static int set_name(char *out, const char *v, size_t n)
 {
@@ -134,6 +146,7 @@ static int apply(struct pp_facts *f, const char *line, size_t len)
 	if (KEY("PP_CAP_BLUETOOTH")) return set_flag(&f->bluetooth, v, n);
 	if (KEY("PP_CAP_STICKS")) return set_sticks(&f->sticks, v, n);
 	if (KEY("PP_TEXT_SIZE")) return set_text_step(&f->text_step, v, n);
+	if (KEY("PP_POWER_ON_HOLD_MS")) return set_hold(&f->power_on_hold_ms, v, n);
 	if (KEY("PP_DEVICE_NAME")) return set_name(f->device_name, v, n);
 	if (KEY("PP_INPUT_JOYPAD")) return set_joypad(f->joypad, v, n);
 	if (KEY("PP_GPU_MODULES")) return set_words(&f->gpu_modules, v, n, 0);
