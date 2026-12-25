@@ -61,6 +61,7 @@
 #include "resume.h"
 #include "recent.h"
 #include "saves_layout.h"
+#include "save_fetch.h"
 #include "save_note.h"
 #include "screensaver.h"
 #include "switcher.h"
@@ -3329,6 +3330,21 @@ static void quick_game_over(void)
 
 static int quick_next_waits(void) { return g_next.set || g_sw_carried; }
 
+static int g_save_looked; /* switcher_pick has done it for the launch that comes now */
+
+/* Before a game that starts from its start: another system's save, when it has none here (save_fetch.h). -1: it could
+ * not be written. The game must not start then: the empty save it would make would keep the real one out. */
+static int save_ready(const struct pp_launch_req *req)
+{
+	struct pp_gc_slot s;
+	const enum pp_fetch r = pp_save_fetch(pp_games_root(), req->sys, req->rom);
+	if (r == PP_FETCH_OK) return 0;
+	pp_gc_slot(&s);
+	if (s.gone) return 0; /* the start says what it always says without its card */
+	pp_ui_banner(r == PP_FETCH_FULL ? T("Failed to copy save (Not enough space)") : T("Failed to copy save"));
+	return -1;
+}
+
 /* Back in the menu at the same place: the menu keeps running through the game, with its
  * lists in memory. It only gives up the display. req NULL: RetroArch's own menu, with no game
  * ("RetroArch settings"), run and ended the same way. */
@@ -3341,6 +3357,8 @@ static void run_game(const struct pp_launch_req *req)
 	/* A port (ports.h): no core, no RetroArch settings, no read-ahead; the same hand-over and loop. A standalone PSP
 	 * game (psp_sa.h): no core and no RetroArch settings either, and its own process group as a port's. */
 	int port = 0;
+	const int looked = g_save_looked;
+	g_save_looked = 0; /* another game can be picked while this one runs */
 	port = req && (req->sys->flags & PP_SYS_F_PORTS);
 	const int sa = g_game_sa = psp_sa_wanted(req);
 	const int own = port || sa;
@@ -3354,6 +3372,7 @@ static void run_game(const struct pp_launch_req *req)
 		if (!g_resume_launch) pp_ui_banner(text);
 		return;
 	}
+	if (req && !own && !looked && !g_resume_load[0] && save_ready(req) < 0) return;
 	hdmi_check_output("game_launch", 0); /* never a launch onto an absent TV (hdmi_check_output) */
 	g_game_req = req;
 	g_poweroff_after_game = 0;
@@ -5158,7 +5177,7 @@ static void list_launch(const struct pp_launch_req *req)
  * on an image without that emulator): the emulator's own start, as A on a list. A with a newer in-game save
  * (newer_save), and Y: from its start (g_fresh_start).
  * switcher_pick, at the key: the game into l, and Recent games closed with its way out held (g_sw_exit); -1 when no
- * game is selected. switcher_start: the game. Back in the menu, the home screen. */
+ * game is selected or its save could not be copied. switcher_start: the game. Back in the menu, the home screen. */
 static int switcher_pick(struct sw_launch *l, const struct pp_launch_req *req, int resume)
 {
 	const struct pp_system *sys;
@@ -5173,6 +5192,11 @@ static int switcher_pick(struct sw_launch *l, const struct pp_launch_req *req, i
 	l->why = !have ? "" : !resume ? "restart" : hardcore ? "hardcore" : !l->e.state[0] ? "no_state"
 	       : access(l->e.state, F_OK) != 0 ? "state_missing" : sa_gone ? "emulator" : newer_save(req, l->e.state, &l->e.note);
 	l->from_start = !resume || (l->why && !strncmp(l->why, "save_", 5));
+	if (have && l->why && save_ready(&l->req) < 0) { /* Recent games stays */
+		free((void *)l->pic.px);
+		l->pic.px = NULL;
+		return -1;
+	}
 	/* The way out: the zoom into the Resuming screen for a resume, else the fade. */
 	g_sw_exit = pp_ui_switcher_leave(!l->why, l->pic.px ? &l->pic : NULL) == 0 ? (!l->why ? 1 : 2) : 0;
 	if (have) return 0;
@@ -5184,6 +5208,7 @@ static int switcher_pick(struct sw_launch *l, const struct pp_launch_req *req, i
 static void switcher_start(struct sw_launch *l)
 {
 	pp_log_event("switcher_launch", "system=%s resume=%d%s%s", l->req.sys->key, !l->why, l->why ? " why=" : "", l->why ? l->why : "");
+	g_save_looked = 1;
 	if (!l->why) {
 		g_sw_resume = 1;
 		g_sw_pic = l->pic.px ? &l->pic : NULL;

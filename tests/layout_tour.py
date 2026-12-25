@@ -78,7 +78,7 @@ R36S_SCENES = {"boot", "no-card", "games-card-no-games", "games-card-question", 
                "artbook-few", "artbook-test-mark", "artbook-refused", "pixel", "pixel-move", "pixel-settings", "pixel-few",
                "pixel-test-mark", "input-test", "switcher", "switcher-4x3", "switcher-long",
                "switcher-empty", "switcher-themes", "switcher-resume", "switcher-off", "switcher-game-list",
-               "switcher-slide", "switcher-zoom", "switcher-fade", "switcher-box", "switcher-game", "hotkeys"}
+               "switcher-slide", "switcher-zoom", "switcher-fade", "switcher-box", "switcher-game", "hotkeys", "save-copy-full"}
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import build_previews  # noqa: E402  the theme picker's previews
@@ -1767,6 +1767,59 @@ def _launch_fail(c):
     c.env["FAKE_RA_MODE"] = "fail"
     c.auto += ["back"]
     return OPEN + "press A\nwait\npress A\nwaitlog menu_back\nsnap error-banner\npress DOWN\nsnap banner-cleared\nquit\n"
+
+
+def other_save(c, system, game):
+    """Another system's save beside the game, and a card without room for a copy."""
+    write(os.path.join(c.games, "Roms", folder_of(system), os.path.splitext(game)[0] + ".srm"), bytes(range(256)) * 32)
+    c.env["PP_FETCH_FULL"] = "1"
+
+
+@scene("save-copy-full")
+def _save_copy_full(c):
+    """Another system's save that can't be copied (src/features/save_fetch.h): the message in a list, on Recent games and
+    on Recent games over a paused game; the game doesn't start."""
+    few_systems(c)
+    recent_card(c, SW_GAMES)
+    shutil.rmtree(os.path.join(c.games, "States"))
+    c.games_in("GBA", "Apotris.gba")
+    other_save(c, "GBA", "Apotris.gba")
+    other_save(c, "GBA", "Golden Sun.gba")
+    other_save(c, "SNES", "Chrono Trigger (USA).sfc")
+    write(os.path.join(c.games, "Saves", "megadrive", "Sonic the Hedgehog (USA, Europe).srm"), b"ours")
+    c.env["PP_FAKE_GAME_SHOWN_MS"] = "50"
+    c.env["FAKE_RA_SLEEP"] = "3"
+    c.auto += ["over-game"]
+    return (OPEN + "press A\nwait\npress A\nwaitlog save_look\nsnap list\npress B\n" + SW_OPEN + "press A\nwaitcount 2 save_look\nsnap recent\n"
+            "press RIGHT\npress RIGHT\nwaitswitcher\npress A\ningame sleep 700\ningame down F\ningame down SELECT\ningame up SELECT\n"
+            "ingame up F\ningame waitswitcher\ningame down RIGHT\ningame up RIGHT\ningame waitswitcher\ningame down A\ningame up A\n"
+            "ingame sleep 300\ningame snap over-game\ningame down B\ningame up B\n"
+            "ingame waitlog quick_close\nwaitlog menu_back\nquit\n")
+
+
+@scene("save-copy-failed")
+def _save_copy_failed(c):
+    """The same for any other reason: a file where the system's folder in Saves should be."""
+    few_systems(c)
+    other_save(c, "GBA", "Game.gba")
+    del c.env["PP_FETCH_FULL"]
+    write(os.path.join(c.games, "Saves", "gba"), b"a file")
+    return OPEN + "press A\nwait\npress A\nwaitlog save_look\nsnap list\nquit\n"
+
+
+def save_copy_theme(settings, wait):
+    def run(c):
+        all_systems(c)
+        c.settings(settings)
+        other_save(c, "GBA", "Game.gba")
+        return THEME_OPEN + "press A\nwait\n" + wait + "\npress A\nwaitlog save_look\nsnap list\nquit\n"
+    return run
+
+
+scene("save-copy-artbook")(save_copy_theme("theme=art-book-next\n", "waittheme"))
+scene("save-copy-pixel")(save_copy_theme("theme=pixel\n", "waitshelf"))
+scene("save-copy-cart")(save_copy_theme("theme=cart\ngame_list=shelf\n", "waitshelf"))
+scene("save-copy-flip")(save_copy_theme("theme=cart\ngame_list=flip\n", "waitshelf"))
 
 
 @scene("launch-no-core")

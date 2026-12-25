@@ -58,6 +58,14 @@ msgid "Restart to use SD card 2"
 msgstr "Reinicie para usar o cartão SD 2"
 
 #: src/core/main.c
+msgid "Failed to copy save (Not enough space)"
+msgstr "Falha ao copiar o jogo salvo (Espaço insuficiente)"
+
+#: src/core/main.c
+msgid "Failed to copy save"
+msgstr "Falha ao copiar o jogo salvo"
+
+#: src/core/main.c
 #, c-format
 msgid "No core for this system: %s"
 msgstr "Sem núcleo para este sistema: %s"

@@ -396,6 +396,20 @@
    "limit": 180
   },
   {
+   "name": "test_save_fetch",
+   "argv": [
+    "python3",
+    "-I",
+    "tests/test_save_fetch.py"
+   ],
+   "tier": "fast",
+   "unittest": true,
+   "shards": 3,
+   "split": "classes",
+   "layer": "behaviour",
+   "limit": 240
+  },
+  {
    "name": "test_gamescard",
    "argv": [
     "python3",

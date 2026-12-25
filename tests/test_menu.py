@@ -4331,6 +4331,25 @@ class TestGamesCardChanges(CardSlot, Base):
         out = self.go("waitlog host banner\n")
         self.assertIn("host banner Failed to read SD card 2", out)
 
+    def test_another_systems_save_goes_to_the_games_card(self):
+        """src/features/save_fetch.h: the copy is on the game's card. The card pulled as its game is started: the start goes on as
+        any without its card, with nothing said about a save."""
+        name = self.GAME.replace(".gba", ".srm")
+        theirs = os.path.join(self.place(self.A) + ".out", "Roms", "gba", name)
+        touch(theirs, bytes(range(256)) * 2)
+        out = self.go("press A\nwait\npress A\nwaitlog menu_back\nwaitworker\n", serial=self.A)
+        self.assertIn("save_look system=GBA found=1 result=copied from=beside", out)
+        ours = os.path.join("Saves", "gba", name)
+        self.assertTrue(os.path.exists(os.path.join(self.place(self.A), ours)))
+        self.forget_links()
+        self.assertFalse(os.path.exists(os.path.join(self.games, ours)))
+        os.remove(os.path.join(self.place(self.A), ours))
+        shutil.rmtree(os.path.join(self.place(self.A), "States"))
+        out = self.go(f"press A\nwait\nrun rm {shlex.quote(self.dev)}\npress A\nwaitlog menu_back\nwaitworker\n", serial=self.A, PP_FETCH_FULL="1")
+        self.assertIn("result=failed", out)
+        self.assertIn(" game_launch ", out)
+        self.assertNotIn("Failed to copy save", out)
+
     def test_recent_games_closes_with_the_card(self):
         out = self.go(self.PLAY + "press F\nwaitswitcher\n" + self.pull(self.A) + self.SETTLED, serial=self.A)
         self.assertIn("switcher_close why=card", out)
@@ -5564,6 +5583,164 @@ class QuickBase(SwitcherBase):
 
     def runs(self, out):
         return re.findall(r"game_launch system=GBA .*rom=(.*?\.gba)", out)
+
+
+class TestSaveFetch(QuickBase):
+    """Another system's save for a game that has none here (src/features/save_fetch.h; its rules: tests/test_save_fetch.py), by
+    every way into a game: copied before the game starts, and before anything of the start shows. When it can't be written the
+    game doesn't start, the screen stays and says so, and the next try copies it."""
+    PLAY = "waitall\npress A\nwait\npress A\nwaitlog menu_back\n"
+    OPEN = "waitall\nwait\npress F\nwaitswitcher\n"
+    FAILED = "Failed to copy save"
+
+    def setUp(self):
+        super().setUp()
+        self.theirs = os.path.join(self.games, "Roms", "gba", "armGBA", "Metroid (USA).srm")
+        self.ours = os.path.join(self.games, "Saves", "gba", "Metroid (USA).srm")
+        self.data = bytes(range(256)) * 32
+        touch(self.theirs, self.data)
+        os.utime(self.theirs, (1600000000, 1600000000))
+        self.addCleanup(self.writable)
+
+    def writable(self, on=True):
+        os.makedirs(os.path.dirname(self.ours), exist_ok=True)
+        os.chmod(os.path.dirname(self.ours), 0o755 if on else 0o555)
+        return os.access(os.path.dirname(self.ours), os.W_OK) == on
+
+    def forget(self):
+        self.writable()
+        for path in (self.ours, self.state):
+            if os.path.exists(path):
+                os.remove(path)
+
+    def assert_copied(self, out, starts=1):
+        look = re.findall(r" save_look system=GBA found=1 result=copied from=core_folder size=8192 wrote=8192 ", out)
+        self.assertEqual(len(look), 1, out)
+        self.assertLess(out.index(" save_look "), out.rindex(" game_launch "))
+        self.assertEqual(out.count(" game_launch "), starts, out)
+        with open(self.ours, "rb") as fh:
+            self.assertEqual(fh.read(), self.data)
+        self.assertEqual(int(os.stat(self.ours).st_mtime), 1600000000)
+        self.assertNotIn("host banner", out)
+
+    def list_one(self):
+        self.card((self.ROM, None, None))
+
+    def test_from_a_list(self):
+        for key in "AY":
+            self.forget()
+            self.assert_copied(self.go(self.PLAY.replace("press A\nwaitlog", f"press {key}\nwaitlog") + "quit\n"))
+        out = self.go(self.PLAY + "quit\n")
+        self.assertNotIn("save_look", out)
+
+    def test_from_recent_games(self):
+        for key in "AY":
+            self.forget()
+            self.list_one()
+            out = self.go(self.OPEN + f"press {key}\nwaitlog menu_back\nquit\n")
+            self.assert_copied(out)
+            self.assertLess(out.index(" save_look "), out.index("switcher_close"))
+
+    def test_from_recent_games_over_a_game(self):
+        """The game under it started from a list, from Recent games itself, or from its state."""
+        os.remove(self.theirs)
+        self.theirs = os.path.join(self.games, "Roms", "gba", "Next.srm")
+        self.ours = os.path.join(self.games, "Saves", "gba", "Next.srm")
+        touch(self.theirs, self.data)
+        for start, state in ((self.START, None), (self.OPEN + "press Y\ningame sleep 400\n", None), (self.OPEN + "press A\ningame sleep 400\n", self.state)):
+            self.forget()
+            self.card((self.ROM, state, None), ("Next.gba", None, None))
+            out = self.quick(start + self.COMBO + "ingame waitswitcher\n" + self.NEXT + self.press("A") +
+                             "ingame waitlog game_launch\ningame waitlog game_launch\n" + self.END)
+            self.assertEqual(self.runs(out), [self.rom, self.next_rom], out)
+            self.assertEqual(re.findall(r"save_look system=GBA found=(\d)", out), ["1"] if state else ["0", "1"], out)
+            self.assertLess(out.index("found=1 result=copied"), out.index("quick_switch from="))
+            with open(self.ours, "rb") as fh:
+                self.assertEqual(fh.read(), self.data)
+
+    def test_from_the_screensaver(self):
+        clip = os.path.join(MEDIA, "clip-green.mp4")
+        if not os.path.exists(clip):
+            self.skipTest(f"{clip} missing: run tests/make_test_media.sh")
+        os.makedirs(os.path.join(self.games, "Roms", "gba", "video"))
+        shutil.copy(clip, os.path.join(self.games, "Roms", "gba", "video", "Metroid (USA).mp4"))
+        settings_file(self.games, "screensaver_s=5\nscreen_off_s=0\n")
+        out = self.go("waitall\nwait\nidle 5\nwaitlog screensaver_start\nwaitclip\npress A\nwaitlog menu_back\nquit\n",
+                      env={"PP_MEDIA_HELPER": os.path.abspath(HELPER), "PP_FAKE_IDLE": "1"})
+        self.assert_copied(out)
+
+    @linux(LINUX_SYNC)
+    def test_a_start_back_into_a_game_without_a_state(self):
+        marker = os.path.join(self.games, "PaperPlane", "resume", "resume.txt")
+        for failing in (False, True):
+            self.go("waitall\npress A\nwait\npress A\ningame down POWER\nsleep 2000\nquit\n", env={"FAKE_RA_MODE": "wait"})
+            self.forget()
+            with open(marker) as fh:
+                text = re.sub(r"(?m)^state=.*$", "state=none", fh.read())
+            touch(marker, text.encode())
+            if failing and not self.writable(False):
+                self.skipTest("no permissions here")
+            out = self.go("waitall\nwait\nsnap menu\nquit\n")
+            self.assertIn("resume_launch system=GBA state=0", out)
+            if not failing:
+                self.assert_copied(out)
+                continue
+            self.assertNotIn(" game_launch ", out)
+            self.assertIn("host banner " + self.FAILED + "\n", out)
+            self.assertIn("systems_ready", out)
+
+    def test_a_start_from_a_state_never_looks(self):
+        self.list_one()
+        touch(self.state, b"a state")
+        for script in (self.PLAY, self.OPEN + "press Y\nwaitlog menu_back\n"):
+            self.card((self.ROM, self.state, None))
+            out = self.go(script + "quit\n")
+            self.assertNotIn("save_look", out)
+            self.assertIn(" game_launch ", out)
+            self.assertFalse(os.path.exists(self.ours))
+
+    def test_a_copy_that_fails_keeps_the_screen(self):
+        """From a list, from Recent games and over a paused game; then the same key starts the game."""
+        if not self.writable(False):
+            self.skipTest("no permissions here")
+        ok = f"run chmod 755 '{os.path.dirname(self.ours)}'\n"
+        lists = "waitall\npress A\nwait\nsnap before\npress A\nwaitlog save_look\nsnap failed\npress F\nwaitswitcher\npress F\nsnap after\n"
+        out = self.go(lists + ok + "press A\nwaitlog menu_back\nquit\n")
+        first, rest = out.split("host banner " + self.FAILED + "\n")
+        self.assertIn("result=failed", first)
+        self.assertNotIn(" game_launch ", first)
+        self.assertRegex(rest, r"result=copied[^\n]*\n(.*\n)*.* game_launch ")
+        self.assertEqual(self.fb("before"), self.fb("after"))
+        self.assertNotEqual(self.fb("before"), self.fb("failed"))
+        self.forget()
+        self.list_one()
+        self.writable(False)
+        out = self.go(self.OPEN + "snap before\npress A\nwaitlog save_look\nsnap failed\npress A\nwaitcount 2 save_look\n" + ok +
+                      "press A\nwaitlog menu_back\nquit\n")
+        self.assertEqual(out.count("host banner " + self.FAILED + "\n"), 2)
+        self.assertEqual(out.count("switcher_close"), 1)
+        self.assertEqual(out.count(" game_launch "), 1)
+        self.assertLess(out.rindex("host banner"), out.index("switcher_close"))
+
+    def test_a_copy_that_fails_over_a_paused_game(self):
+        self.card((self.ROM, None, None), ("Next.gba", None, None))
+        touch(os.path.join(self.games, "Roms", "gba", "Next.srm"), self.data)
+        touch(self.ours, b"a save of its own")
+        if not self.writable(False):
+            self.skipTest("no permissions here")
+        out = self.quick(self.VIEW + self.NEXT + "ingame snap next\n" + self.press("A") + "ingame waitlog save_look\ningame sleep 100\ningame snap failed\n" +
+                         self.press("LEFT") + "ingame waitswitcher\n" + self.press("B") + "ingame waitlog quick_close\n" + self.END)
+        self.assertIn("host banner " + self.FAILED + "\n", out)
+        self.assertEqual(self.runs(out), [self.rom], out)
+        self.assertRegex(out, r"quick_close ok=1 how=back ")
+        self.assertNotIn("quick_switch", out)
+        self.assertNotEqual(self.fb("next"), self.fb("failed"))
+
+    def test_a_full_card(self):
+        out = self.go(self.PLAY.replace("menu_back", "save_look") + "wait\nquit\n", env={"PP_FETCH_FULL": "1"})
+        self.assertIn("host banner Failed to copy save (Not enough space)\n", out)
+        self.assertNotIn(" game_launch ", out)
+        self.assertFalse(os.path.exists(self.ours))
 
 
 class TestQuickSwitch(QuickBase):

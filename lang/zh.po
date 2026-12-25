@@ -58,6 +58,14 @@ msgid "Restart to use SD card 2"
 msgstr "重启以使用 SD 卡 2"
 
 #: src/core/main.c
+msgid "Failed to copy save (Not enough space)"
+msgstr "复制存档失败（空间不足）"
+
+#: src/core/main.c
+msgid "Failed to copy save"
+msgstr "复制存档失败"
+
+#: src/core/main.c
 #, c-format
 msgid "No core for this system: %s"
 msgstr "此系统没有可用的核心：%s"

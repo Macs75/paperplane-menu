@@ -87,8 +87,9 @@ SRC_RESUME = src/features/resume.c
 SRC_GAMESCARD = src/features/gamescard.c src/features/names_rename.c
 # Saves and states by system (src/features/saves_layout.h): each launch's folders and the options line a system keeps:
 # never before the first frame. The saves a state goes with (src/features/save_note.h), a PSP game's among them by its
-# disc's id (src/features/psp_disc.h).
-SRC_SAVES = src/features/saves_layout.c src/features/save_note.c src/features/psp_disc.c
+# disc's id (src/features/psp_disc.h). Another system's save for a game without one (src/features/save_fetch.h), a zipped
+# game's by the name in the zip (src/scrape/ss_ident.h).
+SRC_SAVES = src/features/saves_layout.c src/features/save_note.c src/features/psp_disc.c src/features/save_fetch.c src/scrape/ss_ident.c
 # Recent games (src/features/switcher.h, recent.h): the screen and its list, after a game and on Fn/Menu: never
 # before the first frame.
 SRC_SWITCHER = src/features/recent.c src/features/switcher.c src/core/game_stop.c
@@ -121,7 +122,7 @@ UNIT_TESTS = tests/unit/main.c tests/unit/helpers.c tests/unit/settings_test.c t
 SRC_UNIT = $(UNIT_TESTS) src/core/settings.c src/core/lang.c src/core/tz.c src/core/idle.c src/core/battery.c src/core/log.c src/features/log_prune.c src/core/listing.c src/core/folders.c src/core/setnames.c src/features/media_index.c src/features/port_art.c \
   src/core/nav.c src/features/theme.c src/features/icons.c src/core/screen.c src/core/layout.c src/core/draw.c src/core/cjk.c src/core/cellfont.c src/core/systems.c src/features/ra_config.c src/features/hotkeys.c src/features/wifi.c src/features/keyboard.c src/features/fileops.c src/core/hints.c \
   src/features/xfer.c src/features/qrcodegen.c src/core/testlog.c src/core/device_facts.c src/features/themev2.c src/features/shelfv.c src/features/covers.c src/features/shelf.c src/features/flip.c src/features/bands.c src/features/shelf_zoom.c src/features/homelabel.c src/features/gfx.c src/features/gfx_rows.c src/core/blit.c src/features/lz4_dec.c src/features/themepack.c src/features/resume.c src/features/bt.c \
-  src/features/port_mounts.c src/features/gamescard.c src/features/names_rename.c src/features/net_mask.c src/features/diag_logs.c src/features/recent.c src/features/saves_layout.c src/features/save_note.c src/features/psp_disc.c src/features/netapps.c \
+  src/features/port_mounts.c src/features/gamescard.c src/features/names_rename.c src/features/net_mask.c src/features/diag_logs.c src/features/recent.c src/features/saves_layout.c src/features/save_note.c src/features/psp_disc.c src/features/save_fetch.c src/features/netapps.c \
   src/features/update.c src/core/chrome.c src/core/logo.c src/features/themes_dir.c src/features/themebg.c \
   src/scrape/ss_json.c src/scrape/ss_ident.c src/scrape/ss_gamelist.c src/scrape/ss_game.c src/scrape/ss_sched.c src/scrape/ss_util.c src/raproxy/rap_text.c \
   src/features/helper.c src/features/scraper.c src/features/cheevos.c src/features/ppinfo.c src/features/names.c src/features/preview.c src/core/blit_turn.c

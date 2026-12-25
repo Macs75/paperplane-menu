@@ -42,7 +42,7 @@ lists the sources in groups so that the code the first frame runs stays at the f
   which the worker makes again when the `gamelist.xml` has changed. Pictures, clips, saves and Files go by the file's
   name.
 - A card with games in the second slot is the games card (`src/features/gamescard.c`). The worker mounts it and binds
-  its `Roms`, `Saves`, `States` and `Screenshots`, and `Bios` when that holds a BIOS file, over GAMES's own, so every
+  its `Roms`, `Saves`, `States` and `Screenshots`, and its BIOS folder when that holds a BIOS file, over GAMES's own, so every
   path stays the same. Its games are then the only ones shown. Without a second card the worker looks once and waits
   for nothing. See "The games card" below.
 - The status thread (`src/core/battery.c`) reads the battery and the Wi-Fi status.
@@ -70,6 +70,9 @@ What is on a card decides whether it is used (`content_of()`), from the names in
 | An empty `Roms` and nothing that is not ours | yes | `Roms` | made |
 | Nothing | the user is asked | `Roms` | made after Yes |
 | Anything else | no | `Roms` | made when it is turned on |
+
+The card's `Bios` is used when it holds a BIOS file, else its `Roms/bios` (ROCKNIX) or `MUOS/bios` (muOS); with none of
+them GAMES's own stays.
 
 Settings > General > SD card 2 for games turns a card on and off (`pp_gc_use()`). That choice and the question's
 answer are kept in `PaperPlane/games-card.txt` on GAMES, by the volume's serial number and size. Before the first
@@ -206,7 +209,12 @@ The cores read their BIOS files from `Bios/` itself; Flycast VL also from `Bios/
 
 PaperPlane 0.1.0 named the folders after the keys and read `Bios/<key>/` too. Those folders are renamed, and the BIOS
 files moved to `Bios/`, once after the update and only while Syncthing is off (`src/features/names_rename.h`); any left
-are used where they are.
+are used where they are. NextUI and MinUI have folders of these names in `Saves/` too (`Saves/PS`): their `.sav` files
+and the clocks that go with them never move and never count as ours. Any other save there does, also one that a device
+with 0.1.0 sends through Syncthing later: a game with a save under both names gets the newer one.
+
+A folder with a libretro core's name in a system's folder is left out of the lists while it holds no game
+(`pp_core_folder()` in `src/core/listing.c`): ArkOS4Clone keeps saves in such folders.
 
 To add a system:
 
@@ -262,3 +270,17 @@ computer would end with the older save written over the newer one. Each exit the
 time and a hash of the content) with the state, in Recent games' list and in the resume marker
 (`src/features/save_note.h`). A launch from a state checks them first: when a save has changed since, the game starts
 from its start with the newer save. The unused state stays on the card until the game's next exit writes a new one.
+
+A game may have been played on another system before. When it has neither a save nor a state here, `run_game()` first
+looks for its save where ArkOS, ROCKNIX, muOS, NextUI and MinUI keep theirs, on the same card, and copies it into `Saves/`
+under our name (`src/features/save_fetch.h`; `switcher_pick()` for a start from Recent games). This happens before anything
+of the start is drawn. If the copy can't be written the game does not start and the menu says why: the empty save it
+would make would keep the real one out from then on.
+
+- `g_rules` in `save_fetch.c` says for each system which cores' files ours reads, how they are recognised and what is
+  changed in the copy. A system without a rule gets nothing.
+- The places and names are fixed, never a search through folders. The game's own folder is read once; NextUI's folders and
+  muOS's are only looked into when they are there.
+- Nothing is looked for when the game has a save or starts from a state. The log has one `save_look` line for each look,
+  with its time.
+- The original is only read. States are never copied.

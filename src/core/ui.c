@@ -2281,6 +2281,7 @@ static int switcher_req(struct pp_launch_req *out)
 /* A key on Recent games over a paused game: nothing of the menu under it is reached, and closing it is main.c's. */
 static enum pp_action game_view_key(enum pp_btn b, struct pp_launch_req *out)
 {
+	ui.banner[0] = 0;
 	if (ui.overlay == OV_SW_LOSE) {
 		if (b != B_A && b != B_B) return ACT_NONE;
 		ui.overlay = OV_NONE;
