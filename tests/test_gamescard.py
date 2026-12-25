@@ -454,6 +454,21 @@ class TestBios(Slot):
         self.go()
         self.assertEqual(self.over("Bios"), "Bios")
 
+    def test_muos(self):
+        self.insert("Roms/GBA/a.gba", "MUOS/bios/README.txt")
+        self.go()
+        self.assertIsNone(self.over("Bios"))
+        self.put(self.place(), "MUOS/bios/gba_bios.bin")
+        self.go()
+        self.assertEqual(self.over("Bios"), "MUOS/bios")
+        self.assertFalse(os.path.exists(os.path.join(self.place(), "Bios")))
+        self.put(self.place(), "Roms/bios/a.bin")
+        self.go()
+        self.assertEqual(self.over("Bios"), "Roms/bios")
+        self.put(self.place(), "Bios/a.bin")
+        self.go()
+        self.assertEqual(self.over("Bios"), "Bios")
+
     def test_gone_while_the_card_was_out_in_a_game(self):
         self.insert("Roms/gba/a.gba", "Bios/a.bin")
         bios = shlex.quote(os.path.join(self.place(), "Bios"))

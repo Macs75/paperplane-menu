@@ -698,14 +698,19 @@ static int has_bios_file(const char *below)
 	return has_bios(path, 1, &left);
 }
 
-/* Which folders of the card's lie over GAMES's Roms and Bios. ROCKNIX keeps its BIOS files in roms/bios. */
+/* Which folders of the card's lie over GAMES's Roms and Bios. ROCKNIX keeps its BIOS files in roms/bios, muOS in
+ * MUOS/bios. */
 static void places(const struct content *c)
 {
 	snprintf(g.roms, sizeof g.roms, "%s", c->kind == K_TOP ? "" : c->roms[0] ? c->roms : g_folders[ROMS]);
 	snprintf(g.bios, sizeof g.bios, "%s", c->bios);
 	if (g.bios[0] && has_bios_file(g.bios)) return;
-	if (g.roms[0]) snprintf(g.bios, sizeof g.bios, "%s/bios", g.roms);
-	if (!g.roms[0] || !has_bios_file(g.bios)) g.bios[0] = 0;
+	if (g.roms[0]) {
+		snprintf(g.bios, sizeof g.bios, "%s/bios", g.roms);
+		if (has_bios_file(g.bios)) return;
+	}
+	snprintf(g.bios, sizeof g.bios, "MUOS/bios");
+	if (!has_bios_file(g.bios)) g.bios[0] = 0;
 }
 
 static int make_folder(const char *below)

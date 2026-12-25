@@ -466,7 +466,7 @@ static int rename_synced(const char *from, const char *to)
 }
 
 /* path (below root) by the games card's own mount, in out. Its Roms may be another system's top folder, and its Bios
- * ROCKNIX's roms/bios. 0, or -1: not on that card. */
+ * ROCKNIX's roms/bios or muOS's MUOS/bios. 0, or -1: not on that card. */
 static int on_card(const char *root, const char *path, char out[PATH_CAP])
 {
 	const char *rel = path[strlen(root)] == '/' ? path + strlen(root) + 1 : "", *top = top_of(rel);
@@ -475,7 +475,7 @@ static int on_card(const char *root, const char *path, char out[PATH_CAP])
 	if (!top || (size_t)snprintf(p, sizeof p, "%s/%s", root, top) >= sizeof p || stat(p, &x) < 0) return -1;
 	snprintf(at[0], sizeof at[0], "/%s", top);
 	snprintf(at[1], sizeof at[1], "%s", !strcmp(top, "Bios") ? "/Roms/bios" : at[0]);
-	snprintf(at[2], sizeof at[2], "%s", !strcmp(top, "Roms") ? "" : at[0]);
+	snprintf(at[2], sizeof at[2], "%s", !strcmp(top, "Roms") ? "" : !strcmp(top, "Bios") ? "/MUOS/bios" : at[0]);
 	for (int i = 0; i < 3; i++) {
 		if ((size_t)snprintf(p, sizeof p, "%s%s", pp_fo_games_card, at[i]) >= sizeof p || stat(p, &y) < 0) continue;
 		if (x.st_dev == y.st_dev && x.st_ino == y.st_ino)
