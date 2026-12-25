@@ -209,8 +209,8 @@ switcher_quit() {
 quit_saves() { if [ -f "$PAPERPLANE_RUN/resume-request" ]; then resume_quit; else switcher_quit; fi; in_game_save; }
 # RetroArch's write of the in-game save at its exit, after the state: FAKE_RA_SAVE's text into the file FAKE_RA_SAVE_TO.
 in_game_save() { [ -z "$FAKE_RA_SAVE_TO" ] || printf '%s' "$FAKE_RA_SAVE" > "$FAKE_RA_SAVE_TO"; }
-# Up: the game's first "ingame" line waits for this file (PP_FAKE_GAME_UP, src/platform/host/input_fake.c), the mode's TERM
-# trap set first (the same trap as its case below). A new script's first run on macOS can take from 15 ms to over 1.5 s: a
+# Up: the game's first "ingame" line waits for this file (PP_FAKE_GAME_UP, src/platform/host/input_fake.c), the state loaded and
+# the mode's TERM trap set first (the same trap as its case below). A new script's first run on macOS can take from 15 ms to over 1.5 s: a
 # stop asked for before this found no trap. quit (slowterm, baseterm) is set before the trap: a stop that comes before
 # the mode's loop is kept.
 quit=0
@@ -220,13 +220,13 @@ case "$FAKE_RA_MODE" in
   slowterm) trap 'echo got-term >> "$PAPERPLANE_RUN/ra-args"; quit_saves; quit=1' TERM ;;
   baseterm) trap 'echo got-term >> "$PAPERPLANE_RUN/ra-args"; quit=1' TERM ;;
 esac
-[ -z "$PP_FAKE_GAME_UP" ] || echo up > "$PP_FAKE_GAME_UP"
 # At the start, with PP_RESUME_LOAD: the state loads, or (FAKE_RESUME_LOAD=fail, or no file) RetroArch ends with 75.
 if [ -n "$PP_RESUME_LOAD" ]; then
   echo "load $PP_RESUME_LOAD" >> "$PAPERPLANE_RUN/ra-args"
   if [ "${FAKE_RESUME_LOAD:-ok}" = fail ] || [ ! -f "$PP_RESUME_LOAD" ]; then echo "PP_RESUME load=failed why=read"; exit 75; fi
   echo "PP_RESUME load=ok bytes=14 frames=1 ms=1"
 fi
+[ -z "$PP_FAKE_GAME_UP" ] || echo up > "$PP_FAKE_GAME_UP"
 echo "PP_TIMING ra_first_frame 1234"
 case "$FAKE_RA_MODE" in
   crash) kill -SEGV $$ ;;
@@ -12705,10 +12705,10 @@ class TestCommunityThemes(Base):
     def test_a_game_launch_ends_a_build_and_it_runs_again_when_idle(self):
         self.add("mint")
         settings_file(self.games, "theme=hangar-list\n")
-        # B hides "Preparing theme", B again leaves Settings.
+        # B hides "Preparing theme", B again leaves Settings. The build is held until a game has ended: only the first one is.
         r = self.go(self.THEME_ROW + "press LEFT\nwaitlog theme_hint_host hint=preparing\npress B\npress B\npress A\nwait\npress A\n"
                     "waitlog menu_back\nidle 5\nwaitlog theme_build\nwaittheme\nsnap home\nquit\n",
-                    env={"FAKE_THEMEC_HOLD": "never", "PP_FAKE_IDLE": "1"})
+                    env={"FAKE_THEMEC_HOLD": "back", "PP_FAKE_IDLE": "1"})
         out = r.stdout
         self.assertLess(out.index(" game_launch "), out.index(" theme_build "))
         self.assertGreater(out.index(" theme_build "), out.index(" menu_back "))

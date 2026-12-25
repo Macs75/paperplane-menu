@@ -425,6 +425,14 @@ int pp_worker_card_wait(int ms)
 	return idle;
 }
 
+int pp_worker_card_idle(void)
+{
+	pthread_mutex_lock(&g_m);
+	const int idle = g_card_job == CARD_JOB_NONE && !g_card_ended;
+	pthread_mutex_unlock(&g_m);
+	return idle;
+}
+
 enum pp_gc_notice pp_worker_card_notice(void)
 {
 	pthread_mutex_lock(&g_m);

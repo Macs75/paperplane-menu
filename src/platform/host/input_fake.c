@@ -7,8 +7,9 @@
  *   lost NAME           let go, and the release never reaches the menu
  *   wait                until the screen isn't loading and the status thread's first readings are in the menu (as
  *                       waitbattery)
- *   waitall             until every system's folder has been read and the status thread's first readings are
- *                       in the menu (as waitbattery: a snap after it has the title bar's battery and Wi-Fi icon)
+ *   waitall             until every system's folder has been read, a card's change is on the screen and the status
+ *                       thread's first readings are in the menu (as waitbattery: a snap after it has the title
+ *                       bar's battery and Wi-Fi icon)
  *   waitart             until the art area shows a picture or a clip frame
  *   waitclip            until a clip frame is on screen
  *   waitinfo            until the selected game's rating and synopsis are in, or known to be missing (gameinfo.h)
@@ -361,7 +362,7 @@ int pp_fake_next(struct pp_key_event *e, int *snap, char *name, size_t namelen)
 		return pp_fake_next(e, snap, name, namelen);
 	}
 	if (!strcmp(a, "waitall")) {
-		if (!atomic_load(&pp_startup.systems_ready) || !pp_ui_systems_known()) return 0;
+		if (!atomic_load(&pp_startup.systems_ready) || !pp_ui_systems_known() || !pp_worker_card_idle()) return 0;
 		for (int i = 0; i < pp_startup.n_systems; i++) {
 			int st = atomic_load(&pp_startup.systems[i]->state);
 			if (st != DIR_READY && st != DIR_FAILED) return 0;

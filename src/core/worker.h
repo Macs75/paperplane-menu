@@ -168,5 +168,7 @@ int pp_worker_card_wait(int ms);
 enum pp_gc_notice pp_worker_card_notice(void);
 /* Nothing under way or due on the worker (host scripts' waitworker: the writes after a game done). */
 int pp_worker_idle(void);
+/* No card job under way, or ended and not taken (host scripts' waitall: its line in the log comes before its end). */
+int pp_worker_card_idle(void);
 
 #endif
