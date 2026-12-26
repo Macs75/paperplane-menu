@@ -859,7 +859,7 @@ class TestStops(Listed):
 
     def check_stopped(self, reason, **env):
         rc, st = self.run_to_end(**env)
-        self.assertEqual((rc, st["state"], st["reason"]), (1, "failed", reason), st)
+        self.assertEqual((rc, st["state"], st["reason"], st["name"]), (1, "failed", reason, ""), st)
         self.assertEqual(self.journal_files(), ["job.txt", "journal.txt"])
         self.assertEqual(self.temp_files(), [])
         return st
@@ -959,6 +959,66 @@ class TestStops(Listed):
         self.world(1, forced={"mediaJeu.php": [{"drop": True}, {"sleep": 4}]})
         rc, st = self.run_to_end(PP_SCRAPE_TEST_GIVE_UP_MS="3000")
         self.assertEqual((st["state"], st["found"]), ("done", "1"), st)
+
+
+class TestName(Base):
+    """The state file names the game under way: its file's name, an arcade set's title. Every lookup finds the server
+    closed, so the run stays at its first game."""
+
+    def setUp(self):
+        super().setUp()
+        self.account()
+        self.settings(label="off")
+        self.server.world(forced={"jeuInfos.php": [{"status": 423}] * 40})
+
+    def shown(self, **env):
+        """The name while the first game waits, the state file then being whole lines of its own keys."""
+        p = self.start(PP_SCRAPE_TEST_SCALE="1", **env)
+        self.wait_state(lambda s: (s.get("state"), s.get("reason")) == ("waiting", "down"), p)
+        with open(os.path.join(self.run, "state"), "rb") as fh:
+            lines = fh.read().decode("utf-8").split("\n")
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=HANG_GUARD)
+        self.assertEqual((self.state()["state"], self.state()["name"]), ("stopped", ""))
+        self.assertEqual([line.split("=")[0] for line in lines],
+                         ["pid", "state", "reason", "system", "name", "done", "total", "found", "notfound", "failed", "skipped",
+                          "today", "max", "gen", "changed", ""])
+        with open(os.path.join(self.games, "PaperPlane", "logs", "scraper.txt"), encoding="utf-8") as fh:
+            log = fh.read()
+        name = lines[4].split("=", 1)[1]
+        self.assertNotIn(name, log)
+        return name
+
+    def test_names(self):
+        for file, name in (("Sonic (USA) [!].gba", "Sonic (USA) [!]"), ("It's \"7\" = 8.gba", "It's \"7\" = 8"),
+                           ("ポケットモンスター é.gba", "ポケットモンスター é"), ("字" * 83 + "x.gba", "字" * 83 + "x"),
+                           ("Two\nstate=done\x01\x7f.gba", "Two?state=done??"), ("Sub/Folder/Inner.v1.gba", "Inner.v1")):
+            with self.subTest(name=name):
+                for d in ("Roms", "PaperPlane/scraper/run"):
+                    shutil.rmtree(os.path.join(self.games, d), ignore_errors=True)
+                self.rom("GBA", file, b"n" * 40)
+                self.assertEqual(self.shown(), name)
+
+    def test_an_arcade_set_has_its_games_name(self):
+        system = os.path.join(self.tmp, "system")
+        os.makedirs(os.path.join(system, "fbneo"))
+        with open(os.path.join(system, "fbneo", "names.txt"), "w") as fh:
+            fh.write("aa\t1\tAlpha Run (World)\n")
+        self.rom("ARCADE", "aa.zip", b"PK, not read")
+        self.assertEqual(self.shown(PP_SYSTEM_FILES=system), "Alpha Run (World)")
+
+    def test_a_game_with_nothing_missing_is_not_named_and_a_resume_names_its_game(self):
+        self.settings(label="off", rating="off", synopsis="off")
+        self.rom("GBA", "A.gba", b"a" * 40)
+        self.rom("GBA", "boxart/A.png", b"there")
+        self.rom("MD", "B.md", b"b" * 40)
+        self.assertEqual(self.shown(), "B")
+        self.assertEqual(self.journal_files(), ["job.txt", "journal.txt"])
+        self.assertEqual(self.shown(), "B")
+        os.remove(os.path.join(self.games, "Roms", "megadrive", "B.md"))
+        shutil.rmtree(os.path.join(self.games, "PaperPlane", "scraper", "run"))
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["system"], st["name"], st["skipped"]), ("done", "GBA", "", "1"))
 
 
 class TestResume(Base):

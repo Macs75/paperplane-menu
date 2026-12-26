@@ -7383,7 +7383,8 @@ ps -o stat= -p "$p" | cut -c1 >"$PAPERPLANE_RUN/watched"
 exit 0
 """
 
-SCR_RUNNING = "state=running\nreason=\nsystem=GBA\ndone=14\ntotal=150\nfound=12\nnotfound=1\nfailed=1\ntoday=120\nmax=20000\ngen=3\nchanged=GBA\n"
+SCR_RUNNING = ("state=running\nreason=\nsystem=GBA\nname=Metroid Fusion (USA)\ndone=14\ntotal=150\nfound=12\nnotfound=1\n"
+               "failed=1\ntoday=120\nmax=20000\ngen=3\nchanged=GBA\n")
 # From the systems page: Settings, its last tab (Apps) by L1, File transfer's row absent here: Scraper is the second row.
 SCR_OPEN = "press START\npress L1\npress DOWN\npress A\nwaitlog scraper_screen open\n"
 # Screen off after 15 s, sleep 60 s after that; the idle clock moves at the script's idle lines only (PP_FAKE_IDLE).
@@ -7499,6 +7500,7 @@ class TestScraper(WifiCase):
                     "press X\nwaitlog ask=1\nsnap ask\npress A\nwaitlog run=5\nsnap stopped\npress B\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.scr_calls()[:2], ["start start --lang en", "usr1"])
+        self.assertNotIn("Metroid", r.stdout)  # the game under way is shown, never logged
         with open(self.settings_txt) as fh:
             self.assertEqual(fh.read(), "boxart=on\nscreenshot=on\nlabel=on\nvideo=off\nrating=on\nsynopsis=on\n"
                                         "overwrite=off\nregion=eu\nsystems=all\n")

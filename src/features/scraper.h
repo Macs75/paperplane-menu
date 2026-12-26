@@ -69,6 +69,7 @@ struct pp_scr_state {
 	char reason[16];    /* why it waits: wifi, noconn, clock, busy, down, "battery" while the menu holds it for the battery;
 	                       or stopped: noconn, clock, busy, down, daily, unavailable, update, login, full, noaccount, nokey */
 	char system[16];    /* the key of the system under way */
+	char name[256];     /* the game under way: its file's name, an arcade set's title; empty before the first and once ended */
 	int done, total, found, notfound, failed, skipped;
 	long long today, max; /* the account's requests today and its daily limit, -1 when not known */
 	int gen;            /* goes up with every picture or clip written */

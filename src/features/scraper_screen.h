@@ -8,10 +8,10 @@
  * the footer: the account's requests today, the size of a clip, or where the data comes from; why the last run stopped
  * until the first key. Start without Wi-Fi opens the Wi-Fi screen, as File transfer does.
  *
- * While a run goes on the screen shows its progress: the system, the count and a bar, the games found, not found and
- * failed, and why it waits when it does; X stops it (asked first), B leaves it running in the background (the status
- * area then shows it: ui.c). The choices are saved when the screen closes and at Start. Nothing here runs before the
- * first frame or while a game runs. */
+ * While a run goes on the screen shows its progress: the system, the count and a bar, the game under way, the games
+ * found, not found and failed, and why it waits when it does; X stops it (asked first), B leaves it running in the
+ * background (the status area then shows it: ui.c). The choices are saved when the screen closes and at Start. Nothing
+ * here runs before the first frame or while a game runs. */
 #ifndef PP_SCRAPER_SCREEN_H
 #define PP_SCRAPER_SCREEN_H
 

@@ -167,6 +167,22 @@ int ss_kv(const char *text, const char *key, char *out, size_t cap)
 	return 0;
 }
 
+void ss_line_text(const char *s, size_t n, char *out, size_t cap)
+{
+	size_t o = 0;
+	if (n >= cap) {
+		n = cap - 1;
+		while (n && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
+	}
+	for (size_t i = 0; i < n; i++) {
+		const unsigned char c = (unsigned char)s[i];
+		const int c1 = c == 0xC2 && i + 1 < n && ((unsigned char)s[i + 1] & 0xE0) == 0x80; /* U+0080 to U+009F */
+		out[o++] = c < 0x20 || c == 0x7f || c1 ? '?' : s[i];
+		i += (size_t)c1;
+	}
+	out[o] = 0;
+}
+
 void ss_urlenc(const char *s, char *out, size_t cap)
 {
 	static const char hex[] = "0123456789ABCDEF";

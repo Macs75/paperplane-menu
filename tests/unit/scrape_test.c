@@ -106,6 +106,15 @@ void test_scrape_game(void)
 	CHECK_STR(u, "abcd");
 	CHECK(ss_url_clean("abcde", u, 7) == -1);
 	CHECK_STR(u, "");
+	ss_line_text("a=\"b\" \xc3\xa9\n\x01\x7f\xc2\x85.x", 14, u, sizeof u);
+	CHECK_STR(u, "a=\"b\" \xc3\xa9????.");
+	/* cut before a character that does not fit whole */
+	ss_line_text("ab\xe5\xad\x97" "cd", 7, u, 5);
+	CHECK_STR(u, "ab");
+	ss_line_text("ab\xe5\xad\x97" "cd", 7, u, 6);
+	CHECK_STR(u, "ab\xe5\xad\x97");
+	ss_line_text("ab\xe5\xad\x97" "cd", 7, u, 8);
+	CHECK_STR(u, "ab\xe5\xad\x97" "cd");
 }
 
 static char *gl_out(const struct gamelist *g)
@@ -360,6 +369,16 @@ void test_scraper_files(void)
 	CHECK(st.run == SCR_RUN_WAITING && !strcmp(st.reason, "daily") && !strcmp(st.system, "MD") && st.done == 3 &&
 	      st.total == 40 && st.found == 2 && st.notfound == 1 && st.today == 7 && st.max == 20000 && st.gen == 5 &&
 	      !strcmp(st.changed, "MD,GBA"));
+	CHECK_STR(st.name, "");
+	/* the game's name may hold anything but a line's end */
+	char longest[256], state[600];
+	memset(longest, 'x', sizeof longest - 1);
+	longest[sizeof longest - 1] = 0;
+	memcpy(longest, "name=\"A\" = B", 12);
+	snprintf(state, sizeof state, "state=running\nsystem=MD\nname=%s\ndone=3\n", longest);
+	pp_scr_parse_state(state, &st);
+	CHECK_STR(st.name, longest);
+	CHECK(st.run == SCR_RUN_RUNNING && !strcmp(st.system, "MD") && st.done == 3);
 	pp_scr_parse_state("state=bogus\ndone=-4\nmax=0\n", &st);
 	CHECK(st.run == SCR_RUN_NONE && st.done == 0 && st.max == -1 && st.today == -1);
 }

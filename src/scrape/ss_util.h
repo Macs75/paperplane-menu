@@ -24,6 +24,8 @@ char *ss_read_file(const char *path, size_t max, size_t *len);
 int ss_mkdirs(const char *path);
 /* The value of key in KEY=VALUE lines (text), into out: 1 when found, else 0 (out empty). */
 int ss_kv(const char *text, const char *key, char *out, size_t cap);
+/* n bytes of s as the value of a KEY=VALUE line, into out: control characters as '?', cut at a whole UTF-8 character. */
+void ss_line_text(const char *s, size_t n, char *out, size_t cap);
 /* s percent-encoded for a URL's query (unreserved characters kept) into out. */
 void ss_urlenc(const char *s, char *out, size_t cap);
 /* A whole address with what may not stand in one percent-encoded, and what is already encoded left as it is, into out:

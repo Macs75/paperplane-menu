@@ -45,7 +45,7 @@
 #define LIST_ROWS (LAY.rows)
 #define ASK_COLS  ((LAY.dialog.w - 32) / pp_font_title.w < 30 ? (LAY.dialog.w - 32) / pp_font_title.w : 30)
 #define YES_NO    N_("A Yes     B No")
-#define PROGRESS_LINES 7 /* the system and the count, the bar, found, not found, failed, the state */
+#define PROGRESS_LINES 7 /* the system and the count, the bar, the game, found, not found, failed, the state */
 #define USER_MAX  64
 #define PASS_MAX  64
 
@@ -656,11 +656,13 @@ static void draw_progress(void)
 	int fill = s->total > 0 ? (int)((long long)w * (s->done > s->total ? s->total : s->done) / s->total) : 0;
 	pp_fill(x, bar_y, w, LAY.files.bar_h, ROLE.line);
 	pp_fill(x, bar_y, fill, LAY.files.bar_h, ROLE.accent);
+	if (run_live())
+		pp_text_fit(&pp_font_body, x, LIST_Y + 2 * ROW_H + LAY.row_text_y, w / CW, s->name, strlen(s->name), ROLE.text_dim);
 	const char *fmt[3] = { T("Found: %d"), T("Not found: %d"), T("Failed: %d") };
 	const int n[3] = { s->found, s->notfound, s->failed };
 	for (int i = 0; i < 3; i++) {
 		snprintf(line, sizeof line, fmt[i], n[i]);
-		pp_text(&pp_font_body, x, LIST_Y + (2 + i) * ROW_H + LAY.row_text_y, line, i == 2 && n[i] ? ROLE.warning : ROLE.text_dim);
+		pp_text(&pp_font_body, x, LIST_Y + (3 + i) * ROW_H + LAY.row_text_y, line, i == 2 && n[i] ? ROLE.warning : ROLE.text_dim);
 	}
 	const char *state = NULL;
 	int warn = 1;

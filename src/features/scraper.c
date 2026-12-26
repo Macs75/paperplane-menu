@@ -435,6 +435,7 @@ void pp_scr_parse_state(const char *text, struct pp_scr_state *out)
 			if (!strcmp(v, runs[i])) out->run = i;
 	line_value(text, "reason", out->reason, sizeof out->reason);
 	line_value(text, "system", out->system, sizeof out->system);
+	line_value(text, "name", out->name, sizeof out->name);
 	line_value(text, "changed", out->changed, sizeof out->changed);
 	static const struct { const char *key; size_t off; } nums[] = {
 		{ "done", offsetof(struct pp_scr_state, done) }, { "total", offsetof(struct pp_scr_state, total) },

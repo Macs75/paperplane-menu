@@ -339,6 +339,7 @@ static struct {
 	/* the counts */
 	int ndone, found, notfound, failed, skipped;
 	int cur_sys;
+	char cur_name[SS_NAME_MAX]; /* the game under way, a game of cur_sys: the last one started */
 	int gen;
 	/* refusals and waits */
 	char fatal[16];  /* why the run stopped for good */
@@ -1096,7 +1097,7 @@ static char game(struct worker *w, int qi)
 	pthread_mutex_lock(&g.m);
 	const struct qitem *q = &g.q[qi];
 	struct sysdata *sd = &g.sys[q->sys];
-	g.cur_sys = q->sys;
+	if (!g.cur_name[0]) g.cur_sys = q->sys; /* then with the name, below: this game may have nothing missing */
 	char rel[1024];
 	snprintf(rel, sizeof rel, "%s", g.pool + q->rel);
 	struct opts o = g.o;
@@ -1107,13 +1108,15 @@ static char game(struct worker *w, int qi)
 	snprintf(dir, sizeof dir, "%s", path);
 	*strrchr(dir, '/') = 0;
 	const char *base = strrchr(rel, '/');
+	const char *shown = base ? base + 1 : rel; /* the file's name, an arcade set's title */
+	size_t nshown = pp_name_shown(shown);
 	snprintf(name, sizeof name, "%s", base ? base + 1 : rel);
 	snprintf(stem, sizeof stem, "%.*s", (int)pp_name_shown(name), name);
 	/* the parent folder below the system's, for the gamelist's media paths */
 	char sub[1024] = "";
 	if (base) snprintf(sub, sizeof sub, "%.*s/", (int)(base - rel), rel);
 
-	/* the name the lists show: an arcade set's, or the file's */
+	/* for the search and the region: an arcade set's name, or the file's */
 	char title[SS_NAME_MAX];
 	snprintf(title, sizeof title, "%s%s", sd->sets ? stem : name, sd->sets ? ".zip" : "");
 
@@ -1132,7 +1135,11 @@ static char game(struct worker *w, int qi)
 		size_t n;
 		uint32_t place;
 		const char *t = pp_set_name(stem, strlen(stem), &n, &place);
-		if (t) snprintf(title, sizeof title, "%.*s.zip", (int)n, t);
+		if (t) {
+			snprintf(title, sizeof title, "%.*s.zip", (int)n, t);
+			shown = t;
+			nshown = n;
+		}
 	}
 	cache_ready(sd);
 	const struct centry *cp = cache_find(sd, rel);
@@ -1146,6 +1153,11 @@ static char game(struct worker *w, int qi)
 
 	int sysid = ss_system_id(sd->ps->key, name);
 	if (!sysid) return 'S';
+	pthread_mutex_lock(&g.m);
+	g.cur_sys = q->sys;
+	ss_line_text(shown, nshown, g.cur_name, sizeof g.cur_name);
+	g.state_dirty = 1;
+	pthread_mutex_unlock(&g.m);
 	struct ss_ident id;
 	if (sd->sets ? ss_ident_set(path, stem, &id) : ss_ident_file(path, name, &id, stop_read)) return stopping() ? 0 : 'E';
 	const int also = sd->sets && sysid != SS_ID_ARCADE ? SS_ID_ARCADE : 0; /* Neo Geo's games may be listed there only */
@@ -1501,12 +1513,13 @@ static void write_state(const char *state)
 		snprintf(changed + n, sizeof changed - n, "%s%s", n ? "," : "", g.sys[s].ps->key);
 	}
 	const char *reason = g.fatal[0] ? g.fatal : g.reason;
+	const char *name = state || g.fatal[0] ? "" : g.cur_name;
 	if (!state) state = g.fatal[0] ? "failed" : reason[0] ? "waiting" : "running";
 	int n = snprintf(b, sizeof b,
-	                 "pid=%ld\nstate=%s\nreason=%s\nsystem=%s\ndone=%d\ntotal=%d\nfound=%d\nnotfound=%d\nfailed=%d\n"
+	                 "pid=%ld\nstate=%s\nreason=%s\nsystem=%s\nname=%s\ndone=%d\ntotal=%d\nfound=%d\nnotfound=%d\nfailed=%d\n"
 	                 "skipped=%d\ntoday=%lld\nmax=%lld\ngen=%d\nchanged=%s\n",
-	                 (long)getpid(), state, reason, g.cur_sys >= 0 ? g.sys[g.cur_sys].ps->key : "", g.ndone, g.nq, g.found,
-	                 g.notfound, g.failed, g.skipped, g.quota.today, g.quota.per_day, g.gen, changed);
+	                 (long)getpid(), state, reason, g.cur_sys >= 0 ? g.sys[g.cur_sys].ps->key : "", name, g.ndone, g.nq,
+	                 g.found, g.notfound, g.failed, g.skipped, g.quota.today, g.quota.per_day, g.gen, changed);
 	g.state_dirty = 0;
 	pthread_mutex_unlock(&g.m);
 	char p[700], tmp[720];

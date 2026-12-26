@@ -2501,7 +2501,7 @@ def _scraper_signin(c):
 
 @scene("scraper-progress")
 def _scraper_progress(c):
-    """A run: its system, count and bar, the counts; the Stop question; then its end, Done."""
+    """A run: its system, count and bar, the game under way, the counts; the Stop question; then its end, Done."""
     few_systems(c)
     c.connected()
     c.scraper(state={"system": "SUPA"})
@@ -2510,7 +2510,7 @@ def _scraper_progress(c):
             "press B\nrun touch " + os.path.join(c.srun, "end") + "\nwaitlog job=0 run=4\nsnap done\nquit\n")
 
 
-for _name, _reason in (("scraper-waiting", "daily"), ("scraper-busy", "busy"), ("scraper-wifi", "wifi")):
+for _name, _reason in (("scraper-waiting", "down"), ("scraper-busy", "busy"), ("scraper-wifi", "wifi")):
     def _make(reason):
         def fn(c):
             few_systems(c)
@@ -2522,15 +2522,39 @@ for _name, _reason in (("scraper-waiting", "daily"), ("scraper-busy", "busy"), (
     scene(_name)(_make(_reason))
 
 
+@scene("scraper-long-name")
+def _scraper_long_name(c):
+    """The longest name a file can have, cut, while the run waits: Latin, then with wide characters."""
+    few_systems(c)
+    c.connected()
+    c.scraper(state={"state": "waiting", "reason": "noconn", "name": "The Quite Long Name of a Game, " * 8})
+    wide = os.path.join(c.tmp, "wide")
+    write(wide + ".state", "state=waiting\nreason=down\nsystem=PS\nname=" + "勇者のくせに é? " * 11 +
+          "\ndone=99999\ntotal=99999\nfound=99999\nnotfound=99999\nfailed=99999\n")
+    script_file(wide, f"#!/bin/sh\nmv {wide}.state {c.srun}/state\n")
+    return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\npress UP\npress A\n"
+            f"waitlines 1 {c.srun}/done\nwaitlog reason=noconn\nsnap latin\nrun {wide}\n"
+            "waitlog reason=down\nsnap wide\nquit\n")
+
+
 @scene("scraper-error")
 def _scraper_error(c):
     """A run that stopped for good (the account's password changed since): why, and B Back."""
     few_systems(c)
     c.connected()
-    c.scraper(state={"state": "failed", "reason": "login", "done": "12", "found": "10"})
+    c.scraper(state={"state": "failed", "reason": "login", "name": "", "done": "12", "found": "10"})
     c.env["FAKE_SCR_EXIT"] = "1"
     return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\npress UP\npress A\n"
             f"waitlines 1 {c.srun}/done\nwaitlog scraper ended\nwaitlog job=0 run=6 reason=login\nsnap screen\nquit\n")
+
+
+@scene("scraper-stopped")
+def _scraper_stopped(c):
+    """A run that stopped in the background: why, until the first key, and Resume."""
+    few_systems(c)
+    c.connected()
+    c.scraper(job=True, last=dict(SCR_LAST, state="failed", reason="daily", done="1234"))
+    return (OPEN + c.settings_row("scraper") + "press A\nwaitlog msg=Daily limit reached\nsnap why\npress UP\nsnap resume\nquit\n")
 
 
 @scene("scraper-resume")

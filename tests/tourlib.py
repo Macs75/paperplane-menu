@@ -476,10 +476,11 @@ class Card:
         self.srun = os.path.join(self.tmp, "ppscrape-run")
         os.makedirs(self.srun, exist_ok=True)
         script_file(os.path.join(self.tmp, "pp-scrape"), FAKE_SCRAPE)
-        run = {"state": "running", "reason": "", "system": "GBA", "done": "1234", "total": "5678", "found": "1100",
-               "notfound": "120", "failed": "14", "today": "1500", "max": "20000", "gen": "3", "changed": "GBA"}
+        run = {"state": "running", "reason": "", "system": "GBA", "name": "Metroid Fusion (USA)", "done": "1234",
+               "total": "5678", "found": "1100", "notfound": "120", "failed": "14", "today": "1500", "max": "20000",
+               "gen": "3", "changed": "GBA"}
         run.update(state or {})
-        fin = dict(run, state="done", done=run["total"])
+        fin = dict(run, state="done", name="", done=run["total"])
         fin.update(end or {})
         write(os.path.join(self.tmp, "scr-state"), "".join(f"{k}={v}\n" for k, v in run.items()))
         write(os.path.join(self.tmp, "scr-end"), "".join(f"{k}={v}\n" for k, v in fin.items()))
