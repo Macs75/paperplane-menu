@@ -184,7 +184,10 @@ class Base(unittest.TestCase):
 
     def queue(self):
         d = os.path.join(self.achievements, "queue", USER.lower())
-        return sorted(os.listdir(d)) if os.path.isdir(d) else []
+        try:
+            return sorted(os.listdir(d))
+        except FileNotFoundError:  # pp-raproxy removes it with the last entry
+            return []
 
     def wait(self, what):
         deadline = time.monotonic() + HANG_GUARD
