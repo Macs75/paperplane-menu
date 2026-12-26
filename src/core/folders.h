@@ -25,9 +25,12 @@ int pp_folder_ours(const struct pp_system *sys, const char *name, size_t n);
 /* The own and the earlier name differ in more than their case: on the card they are two folders. */
 int pp_folder_moved(const struct pp_system *sys);
 
-/* What PaperPlane keeps about a folder's games (info index, covers, lookups) is under this name: the system's key for
- * our own folders, so that a rename changes nothing, else the folder's. */
+/* What PaperPlane keeps about a folder's games (covers, lookups) is under this name: the system's key for our own
+ * folders, so that a rename changes nothing, else the folder's. */
 const char *pp_folder_id(const struct pp_system *sys, const char *folder);
+/* The name of the folder's info index (ppinfo.h): as pp_folder_id, but a folder with the earlier name has one of its
+ * own, as it can be beside the own folder with another gamelist (pp_folder_moved). In buf (PP_FOLDER_NAME) or not. */
+const char *pp_folder_index(const struct pp_system *sys, const char *folder, char *buf, size_t cap);
 
 /* Roms is the top folder of another system's card (gamescard.h): its ports, made for that system, are left out. */
 extern atomic_int pp_roms_is_top;

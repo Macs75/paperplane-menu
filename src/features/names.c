@@ -192,11 +192,11 @@ static int table_of(const char *games, const struct pp_system *sys, const char *
 	/* The gamelists no index can be made from, by their stamp: not read again for each folder. */
 	static struct { char id[PP_FOLDER_NAME]; struct ppi_stamp st; } bad[PP_MAX_SYSTEMS];
 	static unsigned n_bad;
-	char folder[PP_FOLDER_NAME], src[900], path[700];
+	char folder[PP_FOLDER_NAME], buf[PP_FOLDER_NAME], src[900], path[700];
 	struct ppi_stamp st;
 	if (len >= (int)sizeof folder) return 0;
 	snprintf(folder, sizeof folder, "%.*s", len, dir);
-	const char *id = pp_folder_id(sys, folder);
+	const char *id = pp_folder_index(sys, folder, buf, sizeof buf);
 	snprintf(src, sizeof src, "%s/Roms/%s/gamelist.xml", games, folder);
 	ppi_path(games, id, path, sizeof path);
 	if (ppi_stamp_of(src, &st)) return 0;

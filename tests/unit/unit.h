@@ -53,6 +53,7 @@ void test_ppinfo_files(void);
 void test_names(void);
 void test_names_clean(void);
 void test_names_folders(void);
+void test_names_old_folder(void);
 void test_preview_wrap(void);
 void test_preview_scroll(void);
 void test_preview_star(void);

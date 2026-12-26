@@ -181,6 +181,36 @@ void test_names_folders(void)
 	pp_listing_free(&l);
 }
 
+/* The system's own folder beside its old name, each with a gamelist: an index each, made once. */
+void test_names_old_folder(void)
+{
+	struct pp_listing l;
+	struct pp_names_save *w;
+	char cmd[1200], dir[2][500];
+	const char *paths[2] = { dir[0], dir[1] };
+	const struct pp_system *md = pp_folder_system("megadrive", 9);
+	snprintf(cmd, sizeof cmd, "rm -rf '%s/Roms/megadrive' '%s/Roms/MD' '%s/PaperPlane/Cache/Info'", g_dir, g_dir, g_dir);
+	CHECK_EQ(system(cmd), 0);
+	snprintf(dir[0], sizeof dir[0], "%s/Roms/megadrive", g_dir);
+	snprintf(dir[1], sizeof dir[1], "%s/Roms/MD", g_dir);
+	puts_("Roms/megadrive/a.md", "x");
+	puts_("Roms/megadrive/b.md", "x");
+	puts_("Roms/MD/a.md", "x");
+	puts_("Roms/megadrive/gamelist.xml", "<gameList>" GAME("a.md", "Zebra") "</gameList>");
+	puts_("Roms/MD/gamelist.xml", "<gameList>" GAME("a.md", "Apple") GAME("b.md", "Not this one") "</gameList>");
+	for (int i = 0; i < 3; i++) { /* made, then read */
+		CHECK_EQ(pp_list_dirs(paths, 2, md->exts, &l, NULL, NULL), 0);
+		w = pp_names_list(g_dir, md, paths, 2, &l);
+		CHECK((w != NULL) == !i);
+		CHECK_STR(titles(&l), "Apple\nb\nZebra\n");
+		CHECK_EQ(l.items[0].src, 1);
+		CHECK_EQ(l.items[2].src, 0);
+		pp_names_save(w);
+		pp_listing_free(&l);
+	}
+	CHECK_EQ(system(cmd), 0);
+}
+
 /* Names as the index keeps them. */
 void test_names_clean(void)
 {

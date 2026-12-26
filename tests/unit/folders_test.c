@@ -53,6 +53,9 @@ void test_folder_names(void)
 		CHECK_EQ(pp_folder_ours(s, s->key, strlen(s->key)), 2);
 		CHECK_STR(pp_folder_id(s, s->folder), s->key);
 		CHECK_STR(pp_folder_id(s, "Other"), "Other");
+		char b[PP_FOLDER_NAME];
+		CHECK_STR(pp_folder_index(s, s->folder, b, sizeof b), s->key);
+		CHECK_EQ(strcmp(pp_folder_index(s, s->key, b, sizeof b), s->key) != 0, pp_folder_moved(s));
 	}
 }
 

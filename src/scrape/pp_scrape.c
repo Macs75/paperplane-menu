@@ -794,7 +794,8 @@ static void sys_flush(struct sysdata *sd)
 			struct ppi_stamp st;
 			sys_path(sd, "gamelist.xml", p, sizeof p);
 			if (!ppi_stamp_of(p, &st)) {
-				ppi_path(P.games, pp_folder_id(sd->ps, sd->folder), p, sizeof p);
+				char buf[PP_FOLDER_NAME];
+				ppi_path(P.games, pp_folder_index(sd->ps, sd->folder, buf, sizeof buf), p, sizeof p);
 				if (ppi_write(&sd->gl, &st, p)) slog("info_index system=%s write=failed", sd->folder);
 			}
 			sd->touched = 1;

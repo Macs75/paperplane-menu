@@ -1756,6 +1756,17 @@ class TestNames(Base):
         self.go(view % "from-list")
         self.assertTrue(self.pixels("kept") == self.pixels("from-list"))
 
+    def test_the_old_folder_beside_the_own_one_has_an_index_of_its_own(self):
+        shutil.rmtree(self.games)
+        for folder, name in (("megadrive", "Own Name"), ("MD", "Old Name")):
+            d = os.path.join(self.games, "Roms", folder)
+            touch(os.path.join(d, folder + ".md"), b"rom")
+            touch(os.path.join(d, "gamelist.xml"), names_xml([(folder + ".md", name)]))
+        self.assertIn("names system=MD state=made names=2 ", self.go("waitall\nquit\n"))
+        out = self.go("waitall\nquit\n")
+        self.assertIn("names system=MD state=read names=2 ", out)
+        self.assertNotIn("state=made", out)
+
     def test_the_resume_marker_keeps_the_name(self):
         self.card(True)
         self.go("waitall\npress A\nwait\npress DOWN\npress A\ningame down POWER\nsleep 2000\nquit\n", env={"FAKE_RA_MODE": "wait"})

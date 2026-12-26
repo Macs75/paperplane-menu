@@ -125,10 +125,10 @@ static int build(const char *sys, const char *src, const char *dst, const struct
 static int load(const char *folder, struct ppi_table *t, int *fd)
 {
 	const uint64_t t0 = pp_now_ms();
-	char src[700], dst[700];
+	char src[700], dst[700], buf[PP_FOLDER_NAME];
 	snprintf(src, sizeof src, "%s/Roms/%s/gamelist.xml", pp_games_root(), folder);
 	const struct pp_system *of = pp_folder_system(folder, strlen(folder));
-	const char *sys = of ? pp_folder_id(of, folder) : folder;
+	const char *sys = of ? pp_folder_index(of, folder, buf, sizeof buf) : folder;
 	ppi_path(pp_games_root(), sys, dst, sizeof dst);
 	struct ppi_stamp st;
 	if (ppi_stamp_of(src, &st)) {

@@ -93,6 +93,7 @@ int main(void)
 	test_ppinfo_files();
 	test_names_clean();
 	test_names_folders();
+	test_names_old_folder();
 	test_names();
 	test_preview_wrap();
 	test_preview_scroll();

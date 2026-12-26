@@ -113,6 +113,13 @@ const char *pp_folder_id(const struct pp_system *sys, const char *folder)
 	return pp_folder_ours(sys, folder, strlen(folder)) ? sys->key : folder;
 }
 
+const char *pp_folder_index(const struct pp_system *sys, const char *folder, char *buf, size_t cap)
+{
+	if (!pp_folder_moved(sys) || strcasecmp(folder, sys->key)) return pp_folder_id(sys, folder);
+	snprintf(buf, cap, "%s@", sys->key); /* the key alone is the own folder's; "@" is in no key or folder name */
+	return buf;
+}
+
 const char *const *pp_system_folders(void)
 {
 	static const char *names[PP_MAX_SYSTEMS + 1];
