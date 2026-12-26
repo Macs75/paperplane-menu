@@ -125,7 +125,7 @@ def _games_card_question(c):
     """An empty card in the second slot: the question over the home screen, No; then its row in Settings, Off and On."""
     few_systems(c)
     second_card(c)
-    return (OPEN + "waitlog games_card_ask\nsnap ask\npress B\nwaitlog games_card_change\n" + c.settings_row("card") +
+    return (OPEN + "waitlog games_card_ask\nsnap ask\npress B\nwaitlog games_card_change\nwaitall\n" + c.settings_row("card") +
             "snap row-off\npress RIGHT\nwaitlog games_card_change\nwaitall\nwait\nsnap row-on\nquit\n")
 
 
@@ -1753,12 +1753,13 @@ def _switcher_game(c):
         text = fh.read()
     write(path, text.replace("played_at", "states=no\nplayed_at", 1))
     c.env["PP_FAKE_GAME_SHOWN_MS"] = "50"
-    c.env["FAKE_RA_SLEEP"] = "3"
+    c.env["FAKE_RA_UNTIL"] = os.path.join(c.tmp, "game-end")
     c.auto += ["game", "game-next", "game-ask"]
     return (OPEN + SW_OPEN + "press Y\ningame sleep 700\ningame down F\ningame down SELECT\ningame up SELECT\ningame up F\n"
             "ingame waitswitcher\ningame snap game\ningame down RIGHT\ningame up RIGHT\ningame waitswitcher\n"
             "ingame snap game-next\ningame down A\ningame up A\ningame sleep 100\ningame snap game-ask\ningame down B\ningame up B\n"
-            "ingame down B\ningame up B\ningame waitlog quick_close\nwaitlog menu_back\nquit\n")
+            f"ingame down B\ningame up B\ningame waitlog quick_close\ningame run touch {c.env['FAKE_RA_UNTIL']}\n"
+            "waitlog menu_back\nquit\n")
 
 
 @scene("launch-fail")
@@ -1788,13 +1789,13 @@ def _save_copy_full(c):
     other_save(c, "SNES", "Chrono Trigger (USA).sfc")
     write(os.path.join(c.games, "Saves", "megadrive", "Sonic the Hedgehog (USA, Europe).srm"), b"ours")
     c.env["PP_FAKE_GAME_SHOWN_MS"] = "50"
-    c.env["FAKE_RA_SLEEP"] = "3"
+    c.env["FAKE_RA_UNTIL"] = os.path.join(c.tmp, "game-end")
     c.auto += ["over-game"]
     return (OPEN + "press A\nwait\npress A\nwaitlog save_look\nsnap list\npress B\n" + SW_OPEN + "press A\nwaitcount 2 save_look\nsnap recent\n"
             "press RIGHT\npress RIGHT\nwaitswitcher\npress A\ningame sleep 700\ningame down F\ningame down SELECT\ningame up SELECT\n"
             "ingame up F\ningame waitswitcher\ningame down RIGHT\ningame up RIGHT\ningame waitswitcher\ningame down A\ningame up A\n"
             "ingame sleep 300\ningame snap over-game\ningame down B\ningame up B\n"
-            "ingame waitlog quick_close\nwaitlog menu_back\nquit\n")
+            f"ingame waitlog quick_close\ningame run touch {c.env['FAKE_RA_UNTIL']}\nwaitlog menu_back\nquit\n")
 
 
 @scene("save-copy-failed")
@@ -2499,6 +2500,11 @@ def _scraper_signin(c):
             "\nwaitlog msg=Wrong username or password\nsnap wrong\nquit\n")
 
 
+def scraper_ended(state):
+    """Until the run's process has ended and the page shows its last state, whichever the menu sees first."""
+    return f"waitlog scraper end {state}\nwaitcount 1 job=0 {state}\n"
+
+
 @scene("scraper-progress")
 def _scraper_progress(c):
     """A run: its system, count and bar, the game under way, the counts; the Stop question; then its end, Done."""
@@ -2507,7 +2513,7 @@ def _scraper_progress(c):
     c.scraper(state={"system": "SUPA"})
     return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\npress UP\npress A\n"
             f"waitlines 1 {c.srun}/done\nwaitlog run=2 reason= done=1234\nsnap running\npress X\nwaitlog ask=1\nsnap ask\n"
-            "press B\nrun touch " + os.path.join(c.srun, "end") + "\nwaitlog job=0 run=4\nsnap done\nquit\n")
+            "press B\nrun touch " + os.path.join(c.srun, "end") + "\n" + scraper_ended("run=4") + "snap done\nquit\n")
 
 
 for _name, _reason in (("scraper-waiting", "down"), ("scraper-busy", "busy"), ("scraper-wifi", "wifi")):
@@ -2545,7 +2551,7 @@ def _scraper_error(c):
     c.scraper(state={"state": "failed", "reason": "login", "name": "", "done": "12", "found": "10"})
     c.env["FAKE_SCR_EXIT"] = "1"
     return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\npress UP\npress A\n"
-            f"waitlines 1 {c.srun}/done\nwaitlog scraper ended\nwaitlog job=0 run=6 reason=login\nsnap screen\nquit\n")
+            f"waitlines 1 {c.srun}/done\n" + scraper_ended("run=6 reason=login") + "snap screen\nquit\n")
 
 
 @scene("scraper-stopped")

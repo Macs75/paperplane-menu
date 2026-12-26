@@ -59,12 +59,14 @@ SYSTEMS = {s: EXT[s] for s in chip_systems("rk3326")}
 SYSTEMS_H700 = {s: EXT[s] for s in chip_systems("h700")}
 
 FAKE_RA = """#!/bin/sh
-# Stand-in RetroArch: FAKE_RA_MODE=fail exits 1, anything else exits 0, after FAKE_RA_SLEEP seconds if set.
+# Stand-in RetroArch: FAKE_RA_MODE=fail exits 1, anything else exits 0, after FAKE_RA_SLEEP seconds or once the
+# file FAKE_RA_UNTIL is there, if set.
 printf '%s\\n' "$@" > "$PAPERPLANE_RUN/ra-args"
 echo "PP_TIMING ra_main 1000"
 echo "PP_TIMING ra_first_frame 1234"
 case "$FAKE_RA_MODE" in fail) exit 1 ;; esac
 [ -z "$FAKE_RA_SLEEP" ] || sleep "$FAKE_RA_SLEEP"
+i=0; while [ -n "$FAKE_RA_UNTIL" ] && [ ! -e "$FAKE_RA_UNTIL" ] && [ $i -lt 3000 ]; do sleep 0.02; i=$((i+1)); done
 exit 0
 """
 
@@ -795,7 +797,7 @@ def run_scene(plat, name, fn, bindir, outdir, logs=None, card=None, timeout=None
             if r.returncode:
                 err = f"exit {r.returncode}"
             elif "gave up after" in r.stderr or "not there after" in r.stderr:
-                err = "a script wait gave up"
+                err = "a script wait gave up: " + next(ln for ln in r.stderr.splitlines() if " after" in ln)
         except subprocess.TimeoutExpired as e:
             log_text = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
             err = "timed out"
