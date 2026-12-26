@@ -80,7 +80,8 @@ static struct {
 	long long today, max;  /* the account's requests today and its limit: -1 when not known */
 	struct pp_kb kb;
 	char kb_user[USER_MAX + 2];
-	const char *msg;       /* an error for the main page (English), shown in the hint line until the next key */
+	const char *msg;       /* for the main page (English), in the hint line until the next key: an error, or why the last run
+	                          stopped */
 	struct pp_scr_state st;
 	int job_left;
 	uint64_t next_poll;
@@ -231,6 +232,7 @@ void pp_ssc_open(uint64_t now)
 	read_state();
 	c.job_left = pp_scr_job_left();
 	c.page = pp_scr_active() ? PG_PROGRESS : PG_MAIN;
+	if (c.st.run == SCR_RUN_FAILED && c.job_left) c.msg = say(c.st.reason);
 	c.next_poll = now + PP_SCR_POLL_MS;
 	pp_log_event("scraper_screen", "open");
 	log_shown();

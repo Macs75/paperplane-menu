@@ -524,7 +524,7 @@ class TestRefusals(Base):
 
     def test_busy_is_shown_while_it_waits(self):
         self.world(forced={"jeuInfos.php": [{"status": 423}]})
-        p = self.start(PP_SCRAPE_TEST_SCALE="1")  # the real 10-minute wait: stopped below
+        p = self.start(PP_SCRAPE_TEST_SCALE="1")  # the real 15 s: stopped below
         self.wait_state(lambda s: s.get("reason") == "down", p)
         p.send_signal(signal.SIGTERM)
         p.communicate(timeout=HANG_GUARD)
@@ -536,28 +536,18 @@ class TestRefusals(Base):
         rc, st = self.run_to_end()
         self.assertEqual(st["found"], "1")
 
-    def test_daily_limit_waits_for_paris_midnight(self):
-        self.world(forced={"jeuInfos.php": [{"status": 430}]})
-        p = self.start(PP_SCRAPE_TEST_SCALE="")  # the real wait (hours): stopped below
-        self.wait_state(lambda s: s.get("reason") == "daily", p)
-        p.send_signal(signal.SIGTERM)
-        p.communicate(timeout=HANG_GUARD)
-        with open(os.path.join(self.games, "PaperPlane", "logs", "scraper.txt")) as fh:
-            self.assertIn("wait reason=daily", fh.read())
-
-    def test_daily_limit_then_goes_on_after_midnight(self):
-        self.world(forced={"jeuInfos.php": [{"status": 431}]})  # the tests' wait: a second, not until 00:05 in Paris
+    def test_the_daily_limit_stops_the_run(self):
+        for w in ({"forced": {"jeuInfos.php": [{"status": 430}]}}, {"forced": {"jeuInfos.php": [{"status": 431}]}},
+                  {"quota": {"maxthreads": 1, "maxrequestsperday": 3, "requeststoday": 5}}):
+            with self.subTest(world=w):
+                self.world(**w)
+                rc, st = self.run_to_end()
+                self.assertEqual((rc, st["state"], st["reason"]), (1, "failed", "daily"))
+                self.assertLessEqual(len(self.server.requests()), 2)
+                self.assertEqual(self.journal_files(), ["job.txt", "journal.txt"])
+        self.world()
         rc, st = self.run_to_end()
         self.assertEqual((st["state"], st["found"]), ("done", "1"))
-        self.assertEqual(len(self.calls("jeuInfos.php")), 2)
-
-    def test_quota_used_up_in_a_reply_waits_too(self):
-        self.world(quota={"maxthreads": 1, "maxrequestsperday": 3, "requeststoday": 5})
-        p = self.start(PP_SCRAPE_TEST_SCALE="")
-        s = self.wait_state(lambda s: s.get("reason") == "daily", p)
-        self.assertEqual(s["max"], "3")
-        p.send_signal(signal.SIGTERM)
-        p.communicate(timeout=HANG_GUARD)
 
     def test_wrong_password_stops_the_run(self):
         self.account(password="changed")
@@ -609,9 +599,8 @@ class TestRefusals(Base):
         self.assertEqual(self.journal_files(), ["job.txt", "journal.txt"])
 
 
-class TestMediaAddress(Base):
-    """Media addresses go to curl as ScreenScraper's reply has them: one that is not well formed, or a file that never
-    comes, must not hold the games after it."""
+class Listed(Base):
+    """Games G01.gba, G02.gba, ... with only a box to fetch, and what a run made of them."""
 
     def setUp(self):
         super().setUp()
@@ -645,7 +634,13 @@ class TestMediaAddress(Base):
         self.assertEqual(len(lines), 1, lines)
         self.assertIn(" media system=gba kind=boxart failed ", lines[0])
         self.assertNotIn("http", self.log())
+        self.assertNotIn(".gba", self.log())
         self.assertEqual(self.temp_files(), [])
+
+
+class TestMediaAddress(Listed):
+    """Media addresses go to curl as ScreenScraper's reply has them: one that is not well formed, or a file that never
+    comes, must not hold the games after it."""
 
     def test_what_may_not_stand_in_an_address_is_encoded(self):
         tails = {" a b": "%20a%20b", "[1]": "%5B1%5D", "[a": "%5Ba", "{a,b}": "%7Ba,b%7D", "{": "%7B", "|": "%7C", '"': "%22",
@@ -657,6 +652,17 @@ class TestMediaAddress(Base):
         for i, sent in enumerate(tails.values(), 1):
             (r,) = self.asked(i)
             self.assertIn(f"&media=box-2D%28us%29{sent}&maxwidth=640&", r["raw"])
+
+    def test_a_numbered_label_and_a_named_box(self):
+        """A game's only label or box may be a disc's or a cartridge's, or a version's."""
+        media = [["support-texture", "us", {"support": "1"}], ["box-2D", "us", {"version": "Some Version Name"}]]
+        self.settings()
+        self.world(1, {1: {"media": media, "media_tail": {"support-texture": "[1]", "box-2D": "(Some Version Name)"}}})
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "1", "0"), st)
+        self.assertEqual((self.media("GBA", "boxart"), self.media("GBA", "labels")), (["G01.jpg"], ["G01.png"]))
+        self.assertEqual(sorted(r["query"]["media"] for r in self.asked(1)),
+                         ["box-2D(us)(Some Version Name)", "support-texture(us)[1]"])
 
     def test_an_address_too_long_is_left_out(self):
         self.world(3, {2: {"media_tail": {"box-2D": "x" * 4000}}})
@@ -678,17 +684,281 @@ class TestMediaAddress(Base):
         self.world(3, media_forced={"2": {"drop": True}})
         rc, st = self.run_to_end()
         self.check_one_failed(st, 2, 3)
-        self.assertEqual(len(self.asked(2)), 4)
+        self.assertEqual(len(self.asked(2)), 2)
 
-    def test_a_lost_connection_is_waited_for_however_long(self):
-        """Nothing is reached from the first picture on: no file is given up, and the run goes on when it is back."""
-        drop = {"drop": True}
-        self.world(3, forced={"mediaJeu.php": [drop] * 3, "ssuserInfos.php": [None] + [drop] * 6})
+
+class TestServerErrors(Listed):
+    """A lookup or a file that gets no answer twice, while the account page answers, fails its game only; a server that is
+    down and a lost connection are tried again until they are back."""
+
+    def env(self, **extra):
+        return super().env(**{"PP_SCRAPE_TEST_SCALE": "100000", **extra})
+
+    def fresh(self):
+        for d in ("Roms", "PaperPlane/scraper", "PaperPlane/logs"):
+            shutil.rmtree(os.path.join(self.games, d), ignore_errors=True)
+        self.settings(label="off")
+
+    def test_a_picture_that_is_always_a_server_error(self):
+        n = 4
+        for i, status in ((1, 500), (2, 502), (n, 503)):
+            with self.subTest(game=i, status=status):
+                self.fresh()
+                self.world(n, media_forced={str(i): {"status": status}})
+                rc, st = self.run_to_end()
+                self.check_one_failed(st, i, n)
+                self.assertIn(f" failed code={status} curl=0", self.log())
+                self.assertEqual((len(self.asked(i)), len(self.calls("ssuserInfos.php"))), (2, 2))
+                self.assertNotIn(" wait ", self.log())
+                self.world(n)
+                rc, st = self.run_to_end()  # the next run asks again
+                self.assertEqual((st["found"], st["skipped"], st["failed"]), ("1", str(n - 1), "0"), st)
+                self.assertEqual(self.boxes(), list(range(1, n + 1)))
+
+    def test_the_other_pictures_of_the_game_are_kept(self):
+        self.settings()
+        self.world(2, media_forced={"1/box-2D": {"status": 500}})
+        rc, st = self.run_to_end()
+        self.check_one_failed(st, 1, 2)
+        self.assertEqual(self.media("GBA", "labels"), ["G01.png", "G02.png"])
+
+    def test_a_lookup_that_is_never_answered(self):
+        n = 4
+        for i, answer in ((1, {"status": 500}), (2, {"drop": True}), (n, {"status": 503})):
+            with self.subTest(game=i, answer=answer):
+                self.fresh()
+                self.world(n, lookup_forced={f"G{i:02}.gba": answer})
+                rc, st = self.run_to_end()
+                self.assertEqual((st["state"], st["found"], st["notfound"], st["failed"]), ("done", str(n - 1), "0", "1"), st)
+                self.assertEqual(self.boxes(), [k for k in range(1, n + 1) if k != i])
+                self.assertEqual(len([line for line in self.log().splitlines() if " failed " in line]), 1)
+                self.assertEqual((len(self.calls("jeuInfos.php")), len(self.calls("ssuserInfos.php"))), (n + 1, 2))
+                self.assertNotIn(" wait ", self.log())
+                self.assertNotIn(".gba", self.log())
+                self.assertFalse(os.path.exists(os.path.join(self.games, "PaperPlane", "scraper", "not-found.txt")))
+                self.world(n)
+                rc, st = self.run_to_end()
+                self.assertEqual((st["found"], st["skipped"]), ("1", str(n - 1)), st)
+
+    def test_a_search_that_is_never_answered(self):
+        self.rom("GBA", "A game without a match.gba", b"?" * 40)
+        self.world(2, forced={"jeuRecherche.php": [{"status": 500}] * 2})
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["found"], st["notfound"], st["failed"]), ("done", "2", "0", "1"), st)
+
+    def test_an_outage_of_everything_is_waited_for(self):
+        down = {"status": 503}
+        self.world(3, forced={"*": [None] + [down] * 9})
         rc, st = self.run_to_end()
         self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "3", "0"), st)
         self.assertEqual(self.boxes(), [1, 2, 3])
-        self.assertEqual(len(self.calls("ssuserInfos.php")), 1 + 6 + 1)
-        self.assertEqual(len(self.asked(1)), 4)
+        self.assertEqual(len(self.calls("ssuserInfos.php")), 1 + 7 + 1)
+
+    def test_a_loss_that_begins_at_any_step_fails_nothing(self):
+        """A file or lookup has its two tries again once ScreenScraper is reached."""
+        drop, error = {"drop": True}, {"status": 503}
+        for endpoint in ("mediaJeu.php", "jeuInfos.php"):
+            for step, answers, account, asked in (
+                    ("first try", [drop, drop], [drop] * 5, 3), ("second try", [error, drop], [drop, error], 3),
+                    ("account page", [error, error], [error, {"status": 423}], 3),
+                    ("first try of the second round", [drop] * 3, [drop], 4)):
+                with self.subTest(endpoint=endpoint, step=step):
+                    self.fresh()
+                    self.world(2, forced={endpoint: answers, "ssuserInfos.php": [None] + account})
+                    rc, st = self.run_to_end()
+                    self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "2", "0"), st)
+                    self.assertEqual(len(self.calls(endpoint)), asked + 1)
+                    self.assertEqual(len(self.calls("ssuserInfos.php")), 1 + len(account) + 1)
+
+    def test_a_second_round_without_an_answer_is_the_last(self):
+        drop = {"drop": True}
+        self.world(2, forced={"mediaJeu.php": [drop] * 4, "ssuserInfos.php": [None, drop]})
+        rc, st = self.run_to_end()
+        self.check_one_failed(st, 1, 2)
+        self.assertEqual((len(self.asked(1)), len(self.calls("ssuserInfos.php"))), (4, 3))
+
+    def test_a_loss_of_wifi_counts_as_an_outage(self):
+        """Wi-Fi goes with the first try; the account page then answers at once, but not because the file is bad."""
+        lease = os.path.join(self.wifi, "lease")
+        self.world(2, forced={"mediaJeu.php": [{"drop": True, "unlink": lease}, {"drop": True}]})
+        p = self.start()
+        self.wait_state(lambda s: s.get("reason") == "wifi", p)
+        open(lease, "w").close()
+        p.communicate(timeout=HANG_GUARD)
+        st = self.state()
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "2", "0"), st)
+        self.assertEqual(len(self.asked(1)), 3)
+
+    def test_a_request_that_hangs_ends_at_its_time_limit(self):
+        """curl's own limit, made short here for the one that hangs."""
+        curl = os.path.join(self.tmp, "curl")
+        limits = os.path.join(self.tmp, "limits")
+        with open(curl, "w") as fh:
+            fh.write('#!/bin/sh\ncfg=$(cat)\ncase $cfg in *"jeuid=2&"* | *romnom=G03*)\n'
+                     f"  printf '%s\\n' \"$cfg\" | grep -E '^(max|speed)-time' >>'{limits}'\n"
+                     "  cfg=$(printf '%s\\n' \"$cfg\" | sed 's/^max-time = .*/max-time = 1/') ;;\nesac\n"
+                     f"printf '%s\\n' \"$cfg\" | '{self.env()['PP_CURL']}' \"$@\"\n")
+        os.chmod(curl, 0o755)
+        self.world(4, media_forced={"2": {"hang": True}}, lookup_forced={"G03.gba": {"hang": True}})
+        rc, st = self.run_to_end(PP_CURL=curl)
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "2", "2"), st)
+        self.assertEqual(self.boxes(), [1, 4])
+        failed = [line.split(" failed ")[1] for line in self.log().splitlines() if " failed " in line]
+        self.assertEqual(failed, ["code=0 curl=28"] * 2)
+        with open(limits) as fh:
+            self.assertEqual(fh.read().split("\n"), ["max-time = 120", "speed-time = 60"] * 2 +
+                             ["max-time = 60", "speed-time = 60"] * 2 + [""])
+
+    def test_a_file_that_comes_between_is_no_outage(self):
+        n = 9
+        self.world(n, media_forced={str(i): {"status": 500} for i in range(1, n + 1) if i != 5})
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "1", str(n - 1)), st)
+
+    def test_a_closed_server_is_waited_for_at_the_same_file(self):
+        self.world(2, forced={"mediaJeu.php": [{"status": 423}] * 7})
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "2", "0"), st)
+        self.assertEqual(len(self.asked(1)), 8)
+
+    def test_another_worker_goes_on_meanwhile(self):
+        """Two workers, and waits drawn out to hours: the other games are done while the first one's file still waits."""
+        self.world(6, media_forced={"1": {"status": 500}}, quota={"maxthreads": 2})
+        p = self.start(PP_SCRAPE_TEST_SCALE="0.001")
+        st = self.wait_state(lambda s: s.get("done") == "5", p)
+        self.assertEqual((st["found"], st["state"], st["reason"], len(self.asked(1))), ("5", "running", "", 1), st)
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=HANG_GUARD)
+        self.assertEqual(self.state()["state"], "stopped")
+
+    def test_the_wait_before_the_second_try_says_nothing(self):
+        self.world(1, media_forced={"1": {"status": 500}})
+        p = self.start(PP_SCRAPE_TEST_SCALE="0.001")
+        deadline = time.monotonic() + HANG_GUARD
+        while not self.asked(1) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.6)  # window: the state file is written every 200 ms while it changes
+        st = self.state()
+        self.assertEqual((st["state"], st["reason"], len(self.asked(1))), ("running", "", 1), st)
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=HANG_GUARD)
+
+    def test_two_workers_with_a_bad_file_each(self):
+        self.world(6, media_forced={"1": {"status": 500}, "2": {"drop": True}}, quota={"maxthreads": 2})
+        rc, st = self.run_to_end()
+        self.assertEqual((st["state"], st["found"], st["failed"]), ("done", "4", "2"), st)
+        self.assertEqual(self.boxes(), [3, 4, 5, 6])
+
+
+class TestStops(Listed):
+    """What the run can't go on without it tries for again for five minutes, shortened here. Then it stops with a reason
+    and keeps its job, and the next start goes on from there."""
+
+    SHORT = {"PP_SCRAPE_TEST_GIVE_UP_MS": "500"}
+    FIRST = 3  # the requests before the second game's: the account page, a lookup, a box
+
+    def check_stopped(self, reason, **env):
+        rc, st = self.run_to_end(**env)
+        self.assertEqual((rc, st["state"], st["reason"]), (1, "failed", reason), st)
+        self.assertEqual(self.journal_files(), ["job.txt", "journal.txt"])
+        self.assertEqual(self.temp_files(), [])
+        return st
+
+    def check_resumed(self, n, failed=0):
+        self.world(n)
+        rc, st = self.run_to_end()
+        self.assertEqual((rc, st["state"], st["done"], st["found"], st["failed"]),
+                         (0, "done", str(n), str(n - failed), str(failed)), st)
+        self.assertIn("start resumed=1", self.log())
+        self.assertEqual(self.journal_files(), [])
+
+    def test_not_back_in_time(self):
+        for reason, answer in (("down", {"status": 503}), ("down", {"status": 423}), ("busy", {"status": 401}),
+                               ("busy", {"status": 429}), ("noconn", {"drop": True})):
+            for workers in (1, 2):
+                with self.subTest(answer=answer, workers=workers):
+                    shutil.rmtree(self.games)
+                    self.account()
+                    self.settings(label="off")
+                    self.world(6, forced={"*": [None] * self.FIRST}, then=answer, quota={"maxthreads": workers})
+                    st = self.check_stopped(reason, **self.SHORT)
+                    self.assertEqual(st["failed"], "0")
+                    self.check_resumed(6)
+
+    def test_not_there_at_the_start(self):
+        self.world(2, then={"status": 503})
+        st = self.check_stopped("down", **self.SHORT)
+        self.assertEqual((st["done"], self.calls("jeuInfos.php")), ("0", []))
+        self.check_resumed(2)
+
+    def test_no_wifi(self):
+        lease = os.path.join(self.wifi, "lease")
+        self.world(3, forced={"mediaJeu.php": [None, {"drop": True, "unlink": lease}]})
+        self.check_stopped("noconn", **self.SHORT)
+        open(lease, "w").close()
+        self.check_resumed(3)
+
+    def test_the_clock_not_set(self):
+        self.world(2)
+        self.check_stopped("clock", PP_SCRAPE_TEST_NOW="1700000000", **self.SHORT)
+        clock = os.path.join(self.net, "clock")
+        os.remove(clock)
+        self.check_stopped("clock", **self.SHORT)
+        self.assertEqual(self.server.requests(), [])
+        open(clock, "w").close()
+        self.check_resumed(2)
+
+    def test_one_error_after_another_does_not_start_the_time_again(self):
+        errors = [{"status": 503}, {"status": 401}, {"status": 423}, {"status": 429}, {"drop": True}]
+        self.world(2, forced={"*": [None] * self.FIRST + errors * 100}, then={"status": 503})
+        rc, st = self.run_to_end(**self.SHORT)
+        self.assertEqual(st["state"], "failed", st)
+        self.assertIn(st["reason"], ("down", "busy", "noconn"))
+        self.check_resumed(2)
+
+    def test_too_long_a_retry_after_stops_at_once(self):
+        self.world(2, forced={"jeuInfos.php": [{"status": 429, "retry_after": 301}]})
+        self.check_stopped("busy")
+        self.assertEqual(len(self.calls("jeuInfos.php")), 1)
+        self.check_resumed(2)
+
+    def test_five_given_up_in_a_row(self):
+        n = 8
+        for workers, w in ((1, {"media_status": 503}), (2, {"media_status": 503}),
+                           (1, {"lookup_forced": {f"G{i:02}.gba": {"status": 500} for i in range(1, n + 1)}})):
+            with self.subTest(world=w, workers=workers):
+                shutil.rmtree(self.games)
+                self.account()
+                self.settings(label="off")
+                self.world(n, quota={"maxthreads": workers}, **w)
+                st = self.check_stopped("down")
+                failed = int(st["failed"])
+                self.assertGreaterEqual(failed, 5)
+                self.assertLess(failed, 5 + workers)
+                self.assertNotIn(" wait ", self.log())
+                self.check_resumed(n, failed)  # after the games that failed
+                self.world(n)
+                rc, st = self.run_to_end()  # a new run asks for them again
+                self.assertEqual((st["state"], st["found"], st["skipped"]), ("done", str(failed), str(n - failed)), st)
+
+    def test_the_time_a_run_is_held_does_not_count(self):
+        """Held for a game or a sleep, for longer than the run would try."""
+        self.world(3, forced={"*": [None] * self.FIRST}, then={"status": 503})
+        p = self.start(PP_SCRAPE_TEST_GIVE_UP_MS="6000")
+        s = self.wait_state(lambda s: s.get("reason") == "down", p)
+        os.killpg(int(s["pid"]), signal.SIGSTOP)
+        self.world(3)
+        time.sleep(6.5)  # window: longer than the limit above
+        os.killpg(int(s["pid"]), signal.SIGCONT)
+        p.communicate(timeout=HANG_GUARD)
+        st = self.state()
+        self.assertEqual((st["state"], st["found"]), ("done", "3"), st)
+
+    def test_the_time_a_file_takes_does_not_count(self):
+        """A clip may take minutes, after a first try that failed too."""
+        self.world(1, forced={"mediaJeu.php": [{"drop": True}, {"sleep": 4}]})
+        rc, st = self.run_to_end(PP_SCRAPE_TEST_GIVE_UP_MS="3000")
+        self.assertEqual((st["state"], st["found"]), ("done", "1"), st)
 
 
 class TestResume(Base):

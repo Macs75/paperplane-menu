@@ -19,7 +19,6 @@
 #define PP_SCR_BACK_MS 2000
 #define PP_SCR_LOW_PERCENT 15
 #define PP_SCR_OK_PERCENT 20
-#define PP_SCR_AWAKE_WAIT_S 900
 
 /* The image has the scraper: Wi-Fi, the program, and a program built with a developer key (pp-scrape --has-key, run
  * once a boot by pp_scr_check, when Settings first opens). 0 until then. */
@@ -67,8 +66,8 @@ enum pp_scr_run { SCR_RUN_NONE, SCR_RUN_PREPARING, SCR_RUN_RUNNING, SCR_RUN_WAIT
 
 struct pp_scr_state {
 	int run;            /* enum pp_scr_run; NONE without a state file */
-	char reason[16];    /* why it waits or stopped: wifi, noconn, clock, busy, down, daily, unavailable, update, login,
-	                       full, noaccount, nokey; "battery" while the menu holds it for the battery */
+	char reason[16];    /* why it waits: wifi, noconn, clock, busy, down, "battery" while the menu holds it for the battery;
+	                       or stopped: noconn, clock, busy, down, daily, unavailable, update, login, full, noaccount, nokey */
 	char system[16];    /* the key of the system under way */
 	int done, total, found, notfound, failed, skipped;
 	long long today, max; /* the account's requests today and its daily limit, -1 when not known */
@@ -100,11 +99,9 @@ void pp_scr_release(int why);
 /* The battery as the status bar reads it: holds or releases PP_SCR_HOLD_BATTERY. */
 void pp_scr_battery(int valid, int percent, int plugged);
 
-/* A run keeps the device from sleeping on its own (idle.h held), so Wi-Fi stays up: not while it is held, waits for
- * the daily limit, or has waited PP_SCR_AWAKE_WAIT_S in a row for anything else. now is the idle clock's; each change
- * is logged. pp_scr_keeps_awake is the pure part (unit tests); *why says why not. */
-int pp_scr_awake(uint64_t now);
-int pp_scr_keeps_awake(const struct pp_scr_state *s, uint64_t waited_ms, const char **why);
+/* A run keeps the device from sleeping on its own (idle.h held), so Wi-Fi stays up: not while it is held. Each change
+ * is logged. */
+int pp_scr_awake(void);
 
 /* Reaps the run and a sign-in when they end. 1 when a run has just ended (its state file says how). Cheap; on any pass
  * of the main loop. */

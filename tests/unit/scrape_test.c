@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Unit tests: the scraper's pure parts (src/scrape): its JSON reader, a game's fields, the gamelist merge, the file
- * identity (CRC, zip), names, regions, the pace and the daily limit's end. */
+ * identity (CRC, zip), names, regions and the pace. */
 #include "ss_game.h"
 #include "ss_gamelist.h"
 #include "ss_ident.h"
@@ -333,17 +333,6 @@ void test_scrape_sched(void)
 	CHECK_EQ(ss_pace_take(&p, &w1, 1, 5100), 1100);       /* the same worker's next lookup: 1.2 s apart */
 	CHECK_EQ(ss_pace_take(&p, &w1, 0, 5100), 0);          /* its download need not wait */
 	CHECK_EQ(ss_pace_take(&p, &w1, 1, 6200), 0);
-	static const uint64_t steps[] = { 10, 60, 300 };
-	CHECK_EQ(ss_backoff(steps, 3, 1), 10);
-	CHECK_EQ(ss_backoff(steps, 3, 3), 300);
-	CHECK_EQ(ss_backoff(steps, 3, 9), 300);
-	/* Paris: 00:05 CET is 23:05 UTC; in summer 22:05 UTC */
-	CHECK_EQ(ss_paris_next_0005(1796083200), 1796083200 + 23 * 3600 + 300 - 86400 + 86400); /* 2026-12-01 00:00 UTC */
-	CHECK_EQ(ss_paris_next_0005(1796083200 + 23 * 3600 + 300), 1796083200 + 2 * 86400 - 3600 + 300);
-	CHECK_EQ(ss_paris_next_0005(1784505600), 1784505600 + 22 * 3600 + 300); /* 2026-07-20 00:00 UTC (CEST) */
-	/* the night the clocks go back (2026-10-25): 00:05 CEST on the 25th, then 00:05 CET on the 26th */
-	CHECK_EQ(ss_paris_next_0005(1792879200), 1792879500);  /* 2026-10-24 22:00 UTC -> 22:05 UTC */
-	CHECK_EQ(ss_paris_next_0005(1792879500), 1792969500);  /* -> 2026-10-25 23:05 UTC */
 }
 
 /* The menu's side (src/features/scraper.h): the choices' file and the run's state file. */
@@ -373,29 +362,4 @@ void test_scraper_files(void)
 	      !strcmp(st.changed, "MD,GBA"));
 	pp_scr_parse_state("state=bogus\ndone=-4\nmax=0\n", &st);
 	CHECK(st.run == SCR_RUN_NONE && st.done == 0 && st.max == -1 && st.today == -1);
-	/* What keeps the device awake: a run at work, or a wait that is short, never the daily limit's. */
-	const char *why = "";
-	const uint64_t cap = (uint64_t)PP_SCR_AWAKE_WAIT_S * 1000u;
-	CHECK(!pp_scr_keeps_awake(&st, 0, &why)); /* no state written yet */
-	pp_scr_parse_state("state=preparing\n", &st);
-	CHECK(pp_scr_keeps_awake(&st, 0, &why));
-	pp_scr_parse_state("state=running\nreason=\n", &st);
-	CHECK(pp_scr_keeps_awake(&st, cap * 10, &why));
-	pp_scr_parse_state("state=waiting\nreason=daily\n", &st);
-	CHECK(!pp_scr_keeps_awake(&st, 0, &why) && !strcmp(why, "daily"));
-	static const char *const waits[] = { "wifi", "noconn", "busy", "down", "clock" };
-	for (int i = 0; i < 5; i++) {
-		char text[64];
-		snprintf(text, sizeof text, "state=waiting\nreason=%s\n", waits[i]);
-		pp_scr_parse_state(text, &st);
-		CHECK(pp_scr_keeps_awake(&st, cap - 1, &why));
-		why = "";
-		CHECK(!pp_scr_keeps_awake(&st, cap, &why) && !strcmp(why, "waited"));
-	}
-	static const char *const ends[] = { "state=done\n", "state=stopped\n", "state=failed\nreason=login\n" };
-	for (int i = 0; i < 3; i++) {
-		pp_scr_parse_state(ends[i], &st);
-		why = "";
-		CHECK(!pp_scr_keeps_awake(&st, 0, &why) && !strcmp(why, "ended"));
-	}
 }

@@ -5570,7 +5570,7 @@ static int sleep_held(void) { return (pp_battery_plugged(&g_bat) && charger_keep
 
 static void idle_tick(void)
 {
-	const int awake = pp_scr_awake(idle_now());
+	const int awake = pp_scr_awake();
 	if (g_scr_awake && !awake) pp_idle_sleep_restart(&g_idle, idle_now()); /* Sleep delay from now, not a sleep at once */
 	g_scr_awake = awake;
 	const int held = sleep_held();

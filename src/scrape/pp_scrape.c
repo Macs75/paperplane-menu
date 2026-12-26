@@ -18,8 +18,10 @@
  * exact name match only); the pictures (box art, screenshot, label, at most 640 px, made by the server) and the clip
  * in the same pass, each written under a temporary name, synced and renamed; the texts merged into the system's
  * gamelist.xml (ss_gamelist.h).
- * Requests follow the account's limits (ss_sched.h) and ScreenScraper's refusals (busy, closed, too many threads, the
- * daily limit). No URL, user name or password is ever logged; the log has counts, codes and system names. */
+ * Requests follow the account's limits (ss_sched.h). A lookup or a file that gets no answer although ScreenScraper can be
+ * reached is given up after a second try: its game has failed and the run goes on. When ScreenScraper can't be reached or
+ * refuses, the run tries again for GIVE_UP_MS and then stops with the reason, keeping the job; at the daily limit it stops
+ * at once. No URL, game, user name or password is ever logged; the log has counts, codes and system names. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -69,6 +71,11 @@
 #define NOTFOUND_AGAIN_DAYS 30
 #define LOG_MAX (256 * 1024)
 #define FOLDERS_CACHED 8
+#define SECOND_TRY_MS 5000  /* before a request's second try */
+#define RETRY_MS 15000      /* between tries while ScreenScraper can't be reached or refuses */
+#define GIVE_UP_MS 300000   /* this long without a good answer: the run stops */
+#define LOST_MAX 5          /* so many given up in a row: the run stops; a game has four files at most */
+#define TICK_MS 200
 
 enum { EXIT_OK = 0, EXIT_FAILED = 1, EXIT_BUSY_RUN = 2, EXIT_NO_KEY = 3 };
 
@@ -147,14 +154,23 @@ static time_t wall_now(void)
 	return time(NULL);
 }
 
-/* A wait of base ms, shortened by the tests (PP_SCRAPE_TEST_SCALE: divided by it). */
+/* A wait of base ms, shortened or drawn out by the tests (PP_SCRAPE_TEST_SCALE: divided by it). */
 static uint64_t wait_ms(uint64_t base)
 {
 #ifdef PP_SCRAPE_TEST
-	long s = atol(env_or("PP_SCRAPE_TEST_SCALE", "1"));
-	if (s > 1) return base / (uint64_t)s;
+	double s = atof(env_or("PP_SCRAPE_TEST_SCALE", "1"));
+	if (s > 0) return (uint64_t)((double)base / s);
 #endif
 	return base;
+}
+
+static uint64_t give_up_ms(void)
+{
+#ifdef PP_SCRAPE_TEST
+	const char *v = getenv("PP_SCRAPE_TEST_GIVE_UP_MS");
+	if (v && *v) return strtoull(v, NULL, 10);
+#endif
+	return GIVE_UP_MS;
 }
 
 /* Test builds: PP_SCRAPE_TEST_DIE=step:n ends the process at once at the n-th time it passes step, as a power cut
@@ -328,8 +344,10 @@ static struct {
 	char fatal[16];  /* why the run stopped for good */
 	char reason[16]; /* why it waits, while it does */
 	uint64_t hold_until;
-	time_t hold_wall;
-	int net_fail, busy_fail, thr_fail;
+	char silent[16];     /* since the first failure without a good answer after it: the last one's reason */
+	uint64_t silent_ms;  /* and for how long (silent_tick) */
+	int files_open;      /* pictures and clips being fetched */
+	int lookups_lost, files_lost; /* given up in a row, no other answered in between */
 	struct ss_pace pace;
 	struct ss_quota quota;
 	struct ss_http_cfg http;
@@ -346,6 +364,7 @@ static void on_signal(int sig)
 }
 
 static int stopping(void) { return g_stop != 0; }
+static int ended(void) { return g_stop || g.fatal[0]; }
 
 /* Waits on g.cv for at most ms (the lock held). */
 static void cv_wait(uint64_t ms)
@@ -378,6 +397,24 @@ static void set_fatal(const char *r)
 	pthread_cond_broadcast(&g.cv);
 }
 
+/* Another failure (the lock held). */
+static void failed_with(const char *why) { snprintf(g.silent, sizeof g.silent, "%s", why); }
+
+/* Adds the time since *last to what the run has gone without a good answer, and stops it at GIVE_UP_MS. A picture or a
+ * clip may rightly take longer than that, so time spent on one doesn't count; nor does the time the run was held
+ * (SIGSTOP), which shows as one long step. */
+static void silent_tick(uint64_t *last)
+{
+	const uint64_t now = ss_now_ms(), step = now - *last;
+	*last = now;
+	pthread_mutex_lock(&g.m);
+	if (g.silent[0] && !g.files_open) g.silent_ms += step > 10 * TICK_MS ? TICK_MS : step;
+	const int over = g.silent[0] && g.silent_ms >= give_up_ms();
+	if (over) set_fatal(g.silent);
+	pthread_mutex_unlock(&g.m);
+	if (over) ss_http_kill_all();
+}
+
 static int net_ready(void)
 {
 	return access(P.wifi_lease, F_OK) == 0 && access(P.net_clock, F_OK) == 0;
@@ -386,6 +423,8 @@ static int net_ready(void)
 struct worker {
 	int id;
 	uint64_t next_lookup;
+	uint64_t hold_until; /* its own wait, for a request that gets no answer: the others go on */
+	int outage;          /* ScreenScraper couldn't be reached or refused since its lookup or file was begun */
 	char json[600];
 	char *body;
 	size_t blen;
@@ -399,28 +438,28 @@ static int gate(struct worker *w, int lookup)
 {
 	pthread_mutex_lock(&g.m);
 	for (;;) {
-		if (stopping() || g.fatal[0]) {
+		if (ended()) {
 			pthread_mutex_unlock(&g.m);
 			return -1;
 		}
 		uint64_t now = ss_now_ms();
-		time_t wall = wall_now();
-		if (g.hold_wall > wall) {
-			cv_wait((uint64_t)(g.hold_wall - wall) * 1000u);
-			continue;
-		}
-		if (g.hold_until > now) {
-			cv_wait(g.hold_until - now);
+		uint64_t hold = g.hold_until > w->hold_until ? g.hold_until : w->hold_until;
+		if (hold > now) {
+			cv_wait(hold - now);
 			continue;
 		}
 		if (!net_ready()) {
+			w->outage = 1;
+			failed_with(access(P.wifi_lease, F_OK) ? "noconn" : "clock");
 			set_reason("wifi");
 			cv_wait(1000);
 			continue;
 		}
-		if (wall < CLOCK_FLOOR) {
+		if (wall_now() < CLOCK_FLOOR) {
+			w->outage = 1;
+			failed_with("clock");
 			set_reason("clock");
-			cv_wait(5000);
+			cv_wait(RETRY_MS);
 			continue;
 		}
 		uint64_t d = ss_pace_take(&g.pace, &w->next_lookup, lookup, now);
@@ -436,7 +475,8 @@ static int gate(struct worker *w, int lookup)
 
 /* ---- replies ---- */
 
-enum cls { C_OK, C_NOTFOUND, C_BAD, C_NET, C_CLOCK, C_BUSY, C_DOWN, C_THREADS, C_DAILY, C_DEVKEY, C_LOGIN, C_UPDATE, C_TOOBIG, C_URL };
+enum cls { C_OK, C_NOTFOUND, C_BAD, C_NET, C_CLOCK, C_BUSY, C_DOWN, C_SERVER, C_THREADS, C_DAILY, C_DEVKEY, C_LOGIN,
+           C_UPDATE, C_TOOBIG, C_URL };
 
 static int classify(const struct ss_http *h, const char *body, size_t n)
 {
@@ -460,67 +500,56 @@ static int classify(const struct ss_http *h, const char *body, size_t n)
 	case 426: return C_UPDATE;
 	case 429: return C_THREADS;
 	case 430: case 431: return C_DAILY;
-	default: return h->code >= 500 && h->code < 600 ? C_DOWN : h->code == 0 ? C_NET : C_BAD;
+	default: return h->code >= 500 && h->code < 600 ? C_SERVER : h->code == 0 ? C_NET : C_BAD;
 	}
 }
 
-/* The wait after a refusal or a failure that a retry may end; fatal ones stop the run. 1: retry, 0: fatal. */
-static int refused(int c, const struct ss_http *h)
+/* ScreenScraper can't be reached or refuses: every worker waits and the request is made again, or the run stops. 1: try
+ * again, 0: stopped. */
+static int refused(struct worker *w, int c, const struct ss_http *h)
 {
-	static const uint64_t net[] = { 10000, 60000, 300000 }, busy[] = { 600000, 3600000 };
+	const char *why = "noconn";
+	uint64_t ms = RETRY_MS;
+	int stop = 0;
 	pthread_mutex_lock(&g.m);
-	uint64_t now = ss_now_ms();
-	int retry = 1;
 	switch (c) {
-	case C_NET:
-		g.hold_until = now + wait_ms(ss_backoff(net, 3, ++g.net_fail));
-		set_reason(net_ready() ? "noconn" : "wifi");
+	case C_CLOCK: why = "clock"; break;
+	case C_BUSY: why = "busy"; break;
+	case C_DOWN: case C_SERVER: why = "down"; break;
+	case C_THREADS:
+		why = "busy";
+		if (h->retry_after > 0) ms = (uint64_t)h->retry_after * 1000u;
+		stop = g.silent_ms + ms > give_up_ms();
 		break;
-	case C_CLOCK:
-		g.hold_until = now + wait_ms(60000);
-		set_reason("clock");
-		break;
-	case C_BUSY:
-	case C_DOWN:
-		g.hold_until = now + wait_ms(ss_backoff(busy, 2, ++g.busy_fail));
-		set_reason(c == C_BUSY ? "busy" : "down");
-		break;
-	case C_THREADS: {
-		uint64_t d = 15000u << (g.thr_fail < 6 ? g.thr_fail : 6);
-		if (d > 900000) d = 900000;
-		if (h && h->retry_after > 0) d = (uint64_t)h->retry_after * 1000u;
-		g.thr_fail++;
-		g.hold_until = now + wait_ms(d);
-		break;
-	}
-	case C_DAILY: {
-		time_t w = wall_now();
-		time_t until = ss_paris_next_0005(w);
-#ifdef PP_SCRAPE_TEST
-		if (atol(env_or("PP_SCRAPE_TEST_SCALE", "1")) > 1) until = w + 1; /* the tests' shortened waits: a second */
-#endif
-		g.hold_wall = until;
-		set_reason("daily");
-		slog("wait reason=daily s=%lld", (long long)(until - w));
-		break;
-	}
-	case C_DEVKEY: set_fatal("unavailable"); retry = 0; break;
-	case C_LOGIN: set_fatal("login"); retry = 0; break;
-	case C_UPDATE: set_fatal("update"); retry = 0; break;
+	case C_DAILY: why = "daily"; stop = 1; break;
+	case C_DEVKEY: why = "unavailable"; stop = 1; break;
+	case C_LOGIN: why = "login"; stop = 1; break;
+	case C_UPDATE: why = "update"; stop = 1; break;
 	default: break;
 	}
-	if (retry && c != C_THREADS && c != C_DAILY) slog("wait code=%d curl=%d", h ? h->code : 0, h ? h->curl_rc : 0);
-	pthread_cond_broadcast(&g.cv);
+	if (stop) {
+		set_fatal(why);
+	} else {
+		const uint64_t until = ss_now_ms() + wait_ms(ms);
+		if (until > g.hold_until) g.hold_until = until;
+		w->outage = 1;
+		failed_with(why);
+		if (c != C_THREADS) set_reason(c == C_NET && !net_ready() ? "wifi" : why);
+		slog("wait code=%d curl=%d", h->code, h->curl_rc);
+	}
 	pthread_mutex_unlock(&g.m);
-	return retry;
+	return !stop;
 }
 
-static void accepted(void)
+/* lost: the count of requests of its kind given up, or NULL. */
+static void accepted(int *lost)
 {
 	pthread_mutex_lock(&g.m);
-	g.net_fail = g.busy_fail = g.thr_fail = 0;
-	if (g.reason[0] && strcmp(g.reason, "daily")) set_reason("");
-	if (!strcmp(g.reason, "daily") && g.hold_wall <= wall_now()) set_reason("");
+	g.silent[0] = 0;
+	g.silent_ms = 0;
+	if (lost) *lost = 0;
+	/* a reply to a request sent before a wait for all began does not end it */
+	if (g.hold_until <= ss_now_ms()) set_reason("");
 	pthread_mutex_unlock(&g.m);
 }
 
@@ -535,26 +564,53 @@ static void quota_from(const struct ssj *j)
 	g.http.speed_kb = q.speed_kb;
 	g.state_dirty = 1;
 	int over = (q.per_day > 0 && q.today >= q.per_day) || (q.ko_per_day > 0 && q.ko_today >= q.ko_per_day);
+	if (over) set_fatal("daily");
 	pthread_mutex_unlock(&g.m);
-	if (over) refused(C_DAILY, NULL);
 }
 
 enum { A_OK, A_NOTFOUND, A_BAD, A_END };
 
-/* One API call (endpoint, its own parameters): retried through refusals and lost connections. A_OK with the reply
- * parsed in w->j, A_NOTFOUND, A_BAD (this game's request is wrong), A_END (the run ends). */
+static int api(struct worker *w, const char *endpoint, const char *params, int lookup);
+
+/* A lookup or a file has ended in a network or server error (c) for the tries-th time: once more after a short wait,
+ * then the account page is asked. When it answers at once the request is given up; when it had to be waited for, the
+ * request has two more tries. 1: try again, 0: given up, -1: the run ends. */
+static int unanswered(struct worker *w, int tries, int c, int *lost)
+{
+	const char *why = c == C_SERVER ? "down" : "noconn";
+	pthread_mutex_lock(&g.m);
+	failed_with(why);
+	pthread_mutex_unlock(&g.m);
+	if (tries == 1 || tries == 3) {
+		w->hold_until = ss_now_ms() + wait_ms(SECOND_TRY_MS);
+		return 1;
+	}
+	if (tries == 2) {
+		if (api(w, "ssuserInfos.php", "", 0) == A_END) return -1;
+		if (w->outage) return 1;
+	}
+	pthread_mutex_lock(&g.m);
+	if (++*lost >= LOST_MAX) set_fatal(why);
+	pthread_mutex_unlock(&g.m);
+	return 0;
+}
+
+/* One API call (endpoint, its own parameters): retried through refusals and lost connections until the run
+ * stops, a lookup as long as unanswered allows. A_OK with the reply parsed in w->j, A_NOTFOUND, A_BAD (this game's
+ * request is wrong, or never answered), A_END (the run ends). */
 static int api(struct worker *w, const char *endpoint, const char *params, int lookup)
 {
 	size_t cap = strlen(P.api) + strlen(endpoint) + strlen(g_common) + strlen(params) + 8;
 	char *url = malloc(cap);
 	if (!url) return A_BAD;
 	snprintf(url, cap, "%s%s?%s&%s", P.api, endpoint, g_common, params);
-	int result = A_END;
+	int result = A_END, tries = 0, *lost = lookup ? &g.lookups_lost : NULL;
+	if (lookup) w->outage = 0;
 	while (gate(w, lookup) == 0) {
 		struct ss_http h;
 		unlink(w->json);
 		if (ss_http_get(&g.http, url, w->json, 60, JSON_MAX, 1, &h)) {
-			if (stopping()) break;
+			if (ended()) break;
 			h.curl_rc = 7;
 		}
 		free(w->body);
@@ -567,22 +623,25 @@ static int api(struct worker *w, const char *endpoint, const char *params, int l
 				result = A_BAD;
 				break;
 			}
-			accepted();
+			accepted(lost);
 			quota_from(&w->j);
 			result = A_OK;
 			break;
 		}
 		if (c == C_NOTFOUND || c == C_BAD || c == C_TOOBIG) {
-			accepted();
+			accepted(lost);
 			result = c == C_NOTFOUND ? A_NOTFOUND : A_BAD;
 			break;
 		}
-		if (c == C_URL) {
+		const int again = c == C_URL ? 0
+		                  : lookup && (c == C_NET || c == C_SERVER) ? unanswered(w, ++tries, c, lost)
+		                  : refused(w, c, &h) ? 1 : -1;
+		if (again > 0) continue;
+		if (!again) {
 			slog("request failed code=%d curl=%d", h.code, h.curl_rc);
 			result = A_BAD;
-			break;
 		}
-		if (!refused(c, &h)) break;
+		break;
 	}
 	memset(url, 0, cap);
 	free(url);
@@ -906,7 +965,12 @@ static const char *magic_ext(const char *path, int kind)
 
 enum { M_OK, M_NONE, M_FAILED, M_END };
 
-#define FILE_TRIES 3 /* network errors in a row before one file is doubted, not the connection */
+static void file_open(int n)
+{
+	pthread_mutex_lock(&g.m);
+	g.files_open += n;
+	pthread_mutex_unlock(&g.m);
+}
 
 /* One media file of a game into dir/<kind folder>/<stem>.<ext>; *ext_out the extension written. */
 static int fetch(struct worker *w, struct sysdata *sd, const char *dir, const char *stem, int kind, const struct ss_media *m,
@@ -933,11 +997,14 @@ static int fetch(struct worker *w, struct sysdata *sd, const char *dir, const ch
 	snprintf(sub, sizeof sub, "%s/%s", dir, g_kind_dir[kind]);
 	if (ss_mkdirs(sub)) return M_FAILED;
 	int result = M_END, tries = 0;
+	w->outage = 0;
 	while (gate(w, 0) == 0) {
 		struct ss_http h;
 		ss_tmp_name(sub, tmp, sizeof tmp);
+		file_open(1);
 		int r = ss_http_get(&g.http, url, tmp, kind == SK_VIDEO ? 1800 : 120, kind == SK_VIDEO ? VIDEO_MAX : IMAGE_MAX, 0, &h);
-		if (r && stopping()) {
+		file_open(-1);
+		if (r && ended()) {
 			unlink(tmp);
 			break;
 		}
@@ -949,12 +1016,12 @@ static int fetch(struct worker *w, struct sysdata *sd, const char *dir, const ch
 		int c = classify(&h, head, strlen(head));
 		if (c == C_OK && (!strncmp(head, "NOMEDIA", 7) || !strncmp(head, "CRCOK", 5) || !strncmp(head, "MD5OK", 5))) {
 			unlink(tmp);
-			accepted();
+			accepted(&g.files_lost);
 			result = M_NONE;
 			break;
 		}
 		if (c == C_OK) {
-			accepted();
+			accepted(&g.files_lost);
 			const char *ext = magic_ext(tmp, kind);
 			if (!ext) {
 				unlink(tmp);
@@ -991,19 +1058,19 @@ static int fetch(struct worker *w, struct sysdata *sd, const char *dir, const ch
 		}
 		unlink(tmp);
 		if (c == C_NOTFOUND || c == C_BAD || c == C_TOOBIG) {
-			accepted();
+			accepted(&g.files_lost);
 			result = c == C_NOTFOUND || c == C_TOOBIG ? M_NONE : M_FAILED;
 			break;
 		}
-		tries = c == C_NET ? tries + 1 : 0;
-		if (c == C_URL || tries > FILE_TRIES) {
+		const int again = c == C_URL ? 0
+		                  : c == C_NET || c == C_SERVER ? unanswered(w, ++tries, c, &g.files_lost)
+		                  : refused(w, c, &h) ? 1 : -1;
+		if (again > 0) continue;
+		if (!again) {
 			slog("media system=%s kind=%s failed code=%d curl=%d", sd->folder, g_kind_dir[kind], h.code, h.curl_rc);
 			result = M_FAILED;
-			break;
 		}
-		if (!refused(c, &h)) break;
-		/* returns only once the connection is good again: the file then has one more try */
-		if (tries == FILE_TRIES && api(w, "ssuserInfos.php", "", 0) == A_END) break;
+		break;
 	}
 	return result;
 }
@@ -1185,7 +1252,7 @@ static void *worker_main(void *arg)
 	for (;;) {
 		pthread_mutex_lock(&g.m);
 		while (g.next < g.nq && g.done[g.next]) g.next++;
-		int qi = g.next < g.nq && !stopping() && !g.fatal[0] ? g.next++ : -1;
+		int qi = g.next < g.nq && !ended() ? g.next++ : -1;
 		pthread_mutex_unlock(&g.m);
 		if (qi < 0) break;
 		char r = game(w, qi);
@@ -1436,8 +1503,8 @@ static void write_state(const char *state)
 	const char *reason = g.fatal[0] ? g.fatal : g.reason;
 	if (!state) state = g.fatal[0] ? "failed" : reason[0] ? "waiting" : "running";
 	int n = snprintf(b, sizeof b,
-	                 "pid=%ld\nstate=%s\nreason=%s\nsystem=%s\ndone=%d\ntotal=%d\nfound=%d\nnotfound=%d\nfailed=%d\nskipped=%d\n"
-	                 "today=%lld\nmax=%lld\ngen=%d\nchanged=%s\n",
+	                 "pid=%ld\nstate=%s\nreason=%s\nsystem=%s\ndone=%d\ntotal=%d\nfound=%d\nnotfound=%d\nfailed=%d\n"
+	                 "skipped=%d\ntoday=%lld\nmax=%lld\ngen=%d\nchanged=%s\n",
 	                 (long)getpid(), state, reason, g.cur_sys >= 0 ? g.sys[g.cur_sys].ps->key : "", g.ndone, g.nq, g.found,
 	                 g.notfound, g.failed, g.skipped, g.quota.today, g.quota.per_day, g.gen, changed);
 	g.state_dirty = 0;
@@ -1455,16 +1522,18 @@ static void write_state(const char *state)
 
 static volatile int g_state_run;
 
-/* Writes the state file while it changes, every 200 ms at most, from the job's start to its end. */
+/* From the job's start to its end: writes the state file while it changes, and stops a run without answers. */
 static void *state_main(void *arg)
 {
 	(void)arg;
+	uint64_t last = ss_now_ms();
 	while (g_state_run) {
+		silent_tick(&last);
 		pthread_mutex_lock(&g.m);
 		int dirty = g.state_dirty;
 		pthread_mutex_unlock(&g.m);
 		if (dirty) write_state(NULL);
-		struct timespec ts = { 0, 200 * 1000000L };
+		struct timespec ts = { 0, TICK_MS * 1000000L };
 		nanosleep(&ts, NULL);
 	}
 	return NULL;
@@ -1577,7 +1646,7 @@ static int cmd_signin(void)
 			case C_LOGIN: case C_BAD: case C_NOTFOUND: result = "wrong"; break;
 			case C_CLOCK: result = "clock"; break;
 			case C_BUSY: case C_THREADS: result = "busy"; break;
-			case C_DOWN: result = "down"; break;
+			case C_DOWN: case C_SERVER: result = "down"; break;
 			case C_DEVKEY: result = "unavailable"; break;
 			case C_UPDATE: result = "update"; break;
 			default: result = "noconn"; break;
@@ -1673,7 +1742,10 @@ static int cmd_start(const char *lang)
 	pthread_t state_th;
 	g_state_run = 1;
 	g.state_dirty = 1;
-	int state_ok = pthread_create(&state_th, NULL, state_main, NULL) == 0;
+	if (pthread_create(&state_th, NULL, state_main, NULL)) {
+		write_state("failed");
+		return EXIT_FAILED;
+	}
 	if (g.ndone < g.nq) {
 		int r = api(&ws[0], "ssuserInfos.php", "", 0);
 		if (r == A_OK) {
@@ -1693,7 +1765,7 @@ static int cmd_start(const char *lang)
 	}
 	pthread_t th[WORKERS_MAX];
 	int started = 0;
-	if (!stopping() && !g.fatal[0])
+	if (!ended())
 		for (int i = 0; i < nw; i++)
 			if (!pthread_create(&th[i], NULL, worker_main, &ws[i])) started++;
 	slog("workers=%d", started);
@@ -1702,7 +1774,7 @@ static int cmd_start(const char *lang)
 		pthread_mutex_lock(&g.m);
 		int working = 0;
 		for (int i = 0; i < g.nq && !working; i++) working = !g.done[i];
-		working = working && !stopping() && !g.fatal[0] && started;
+		working = working && !ended() && started;
 		uint64_t now = ss_now_ms();
 		for (int s = 0; s < g.nsys; s++) {
 			struct sysdata *sd = &g.sys[s];
@@ -1728,7 +1800,7 @@ static int cmd_start(const char *lang)
 	if (g.journal_fd >= 0) close(g.journal_fd);
 	g.journal_fd = -1;
 	g_state_run = 0;
-	if (state_ok) pthread_join(state_th, NULL);
+	pthread_join(state_th, NULL);
 	const char *end;
 	if (g_stop == 2) {
 		job_drop();

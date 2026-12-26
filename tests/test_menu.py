@@ -7343,7 +7343,8 @@ class TestNetappScreens(NetappsCase):
 FAKE_SCRAPE = r"""#!/bin/sh
 # Stand-in pp-scrape (src/scrape/pp_scrape.c): what the menu asks of it, in $PP_SCRAPE_RUN/calls (never the password:
 # its length); signin as FAKE_SCR_SIGNIN says (ok by default); start writes the state file FAKE_SCR_STATE names and runs
-# until the test makes $PP_SCRAPE_RUN/end (then done), or a SIGTERM (kept) or SIGUSR1 (Stop) ends it.
+# until the test makes $PP_SCRAPE_RUN/end (then done, or the state file FAKE_SCR_END names), or a SIGTERM (kept) or
+# SIGUSR1 (Stop) ends it.
 run=$PP_SCRAPE_RUN
 mkdir -p "$run"
 case $1 in
@@ -7365,6 +7366,7 @@ case $1 in
     cp "${FAKE_SCR_STATE:-/dev/null}" "$run/state.new" && mv "$run/state.new" "$run/state"
     echo $$ >"$run/pid"
     while [ ! -e "$run/end" ]; do sleep 0.02; done
+    if [ -n "$FAKE_SCR_END" ]; then cp "$FAKE_SCR_END" "$run/state"; exit 1; fi
     printf 'state=done\ndone=2\ntotal=2\nfound=2\ngen=1\nchanged=GBA\n' >"$run/state"
     echo done >>"$run/calls"
     exit 0 ;;
@@ -7568,34 +7570,24 @@ class TestScraper(WifiCase):
         self.assertLess(out.index("scraper awake=0 why=ended"), out.index("sleep_enter"))
         self.assertLess(out.index("note host idle 1\n"), out.index("sleep_enter reason=idle"))
 
-    def test_the_daily_limit_lets_it_sleep(self):
-        """A run that waits for ScreenScraper's daily limit (hours) does not keep the device awake: the sleep comes Sleep
-        delay after that wait began, and the run is held across it as for a Power tap."""
+    def test_a_run_that_stopped_in_the_background_says_why(self):
+        """The Scraper screen opened after it: the reason until the first key, and Resume."""
         self.account()
-        settings_file(self.games, SCR_IDLE_SETTINGS)
-        daily = self.to_state("daily", SCR_RUNNING.replace("state=running\nreason=", "state=waiting\nreason=daily"))
-        r = self.go("waitall\n" + scr_start_back() + "waitcount 1 scraper awake=1\nidle 15\nwaitlog screen_off after_s=15\n"
-                    "idle 900\n" + daily + "waitlog scraper awake=0 why=daily\nidle 59\nidle 1\nwaitlog sleep_enter reason=idle\n"
-                    "waitlog scraper release\nquit\n", env=SCR_IDLE_ENV)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = r.stdout
-        self.assertLess(out.index("note host idle 1\n"), out.index("sleep_enter reason=idle"))
-        self.assertIn(" scraper hold why=2", out[out.index("scraper awake=0 why=daily"):])
-
-    def test_a_long_wait_lets_it_sleep(self):
-        """A run that waits for anything else (here a lost connection) keeps the device awake for 15 minutes of waiting in
-        a row, then the sleep comes Sleep delay later."""
-        self.account()
-        settings_file(self.games, SCR_IDLE_SETTINGS)
-        with open(self.state_file, "w") as fh:
-            fh.write(SCR_RUNNING.replace("state=running\nreason=", "state=waiting\nreason=noconn"))
-        r = self.go("waitall\n" + scr_start_back(3) + "waitcount 1 scraper awake=1\nidle 15\nwaitlog screen_off after_s=15\n"
-                    "idle 884\nidle 1\nwaitlog scraper awake=0 why=waited\nidle 58\nidle 2\nwaitlog sleep_enter reason=idle\n"
-                    "quit\n", env=SCR_IDLE_ENV)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        out = r.stdout
-        self.assertLess(out.index("note host idle 1\n"), out.index("scraper awake=0 why=waited"))
-        self.assertLess(out.index("note host idle 2\n"), out.index("sleep_enter reason=idle"))
+        touch(os.path.join(self.games, "PaperPlane", "scraper", "run", "job.txt"), b"pp-scrape-job 1\n")
+        end = os.path.join(self.srun, "end")
+        stopped = os.path.join(self.tmp, "stopped")
+        for reason, text in (("noconn", "No connection"), ("down", "ScreenScraper is down"), ("busy", "ScreenScraper is busy"),
+                             ("daily", "Daily limit reached"), ("clock", "Clock not set")):
+            with self.subTest(reason=reason):
+                with open(stopped, "w") as fh:
+                    fh.write(SCR_RUNNING.replace("state=running\nreason=", "state=failed\nreason=" + reason))
+                r = self.go("waitall\n" + scr_start_back() + "run touch " + shlex.quote(end) + "\n"
+                            f"waitlog scraper end run=6 reason={reason}\n" + SCR_OPEN + f"waitlog job=1 run=6 reason={reason} done=14 total=150 ask=0 msg={text}\n"
+                            "press DOWN\nwaitlog sel=1\nquit\n", env={"FAKE_SCR_END": stopped})
+                os.remove(end)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                last = [line for line in r.stdout.splitlines() if "scraper_screen_host" in line][-1]
+                self.assertTrue(last.endswith("msg="), last)
 
     def test_resume_offered_after_a_cut_run_and_the_exit_keeps_the_job(self):
         self.account()
