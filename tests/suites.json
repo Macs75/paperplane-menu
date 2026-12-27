@@ -810,6 +810,42 @@
    ]
   },
   {
+   "name": "smoke-ra-saves-rk3326",
+   "argv": [
+    "sh",
+    "tests/run_smoke_retroarch_saves.sh",
+    "rk3326"
+   ],
+   "tier": "full",
+   "layer": "behaviour",
+   "limit": 120,
+   "needs": [
+    "rk3326-packages",
+    "mesa"
+   ],
+   "uses": [
+    "h700-packages"
+   ]
+  },
+  {
+   "name": "smoke-ra-saves-h700",
+   "argv": [
+    "sh",
+    "tests/run_smoke_retroarch_saves.sh",
+    "h700"
+   ],
+   "tier": "full",
+   "layer": "behaviour",
+   "limit": 120,
+   "needs": [
+    "h700-packages",
+    "mesa"
+   ],
+   "uses": [
+    "rk3326-packages"
+   ]
+  },
+  {
    "name": "smoke-ra-pads-h700",
    "argv": [
     "sh",
