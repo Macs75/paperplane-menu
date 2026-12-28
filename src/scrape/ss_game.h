@@ -40,6 +40,8 @@ struct ss_quota {
 	char user[64];
 };
 
+/* 1 for a ScreenScraper record of files that are not games (BIOS files, tools, some misfiled games). */
+int ss_game_notgame(const struct ssj *j, int jeu);
 /* The game at token jeu of j. 0, or -1 when it has no id. lang: "en", "es", "pt", "zh". */
 int ss_game_read(const struct ssj *j, int jeu, const char *lang, const char *const *regions, int nreg,
                  struct ss_game *g);

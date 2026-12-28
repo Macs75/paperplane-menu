@@ -1184,6 +1184,8 @@ static char game(struct worker *w, int qi)
 		r = lookup(w, sysid, &id, 1);
 	}
 	if (r == A_OK) jeu = ssj_path(&w->j, 0, "response", "jeu", NULL);
+	/* the CRC wins over the name, and ScreenScraper files some games' CRCs under a non-game */
+	if (r == A_OK && ss_game_notgame(&w->j, jeu)) r = A_NOTFOUND;
 	if (r == A_NOTFOUND) {
 		/* a search by the cleaned name, taken only on an exact match */
 		char sname[SS_NAME_MAX], key[SS_NAME_MAX], enc[SS_NAME_MAX * 3], p[SS_NAME_MAX * 3 + 64];

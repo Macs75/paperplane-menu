@@ -26,7 +26,7 @@ without a word, {"hang": true} never answers, "sleep" waits so many seconds firs
 file first and "location" redirects. "then" is the answer to every request once the "*" list of "forced" is used up. "media_forced" has the answer to every media request of a game ("3") or to one
 kind's ("3/box-2D"), "lookup_forced" to every jeuInfos.php request with a romnom. "media_tail" is put at the end of a
 media's address without encoding it; a media's third item, when there, has more fields of its entry. A game's "roms" is
-how many ROMs its reply lists, about 400 bytes and 39 tokens each, "hacks" how many hacks, and "rom" the file's own entry. "hold" names a file in the server's folder: every answer waits
+how many ROMs its reply lists, about 400 bytes and 39 tokens each, "hacks" how many hacks, and "rom" the file's own entry; "notgame": true marks one of ScreenScraper's records for files that are not games. "hold" names a file in the server's folder: every answer waits
 until the test makes it, so a run stays under way for as long as the test needs. Each request is appended to
 requests.jsonl ({"path", "query", "raw": the query as it came}), and the day's request count goes up as ScreenScraper's does.
 
@@ -227,6 +227,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 jeu[key] = [known_rom(i) for i in range(g[key])]
         if "rom" in g:
             jeu["rom"] = g["rom"]
+        jeu["notgame"] = "true" if g.get("notgame") else "false"
         if "note" in g:
             jeu["note"] = {"text": str(g["note"])}
         for key, src in (("developpeur", "developer"), ("editeur", "publisher"), ("joueurs", "players")):

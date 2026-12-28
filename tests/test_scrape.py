@@ -330,6 +330,20 @@ class TestRun(Base):
         self.assertIn("<path>./my hack.gba</path>", xml)
         self.assertIn("<name>Strange World</name>", xml)
 
+    def test_a_non_game_record_is_not_taken(self):
+        # ScreenScraper files some games' CRCs under a "notgame" record: the exact name search finds the game instead
+        data = b"mother" * 100
+        self.rom("GBA", "Mother 3.gba", data)
+        self.server.world(games=[game(900, GBA, data, "x.gba", notgame=True, noms={"wor": "ZZZ(notgame):#NONGAME"}),
+                                 game(5, GBA, None, "Mother 3 (Japan).gba", noms={"wor": "Mother 3"})])
+        self.settings()
+        rc, st = self.run_to_end()
+        self.assertEqual((rc, st["state"], st["found"], st["failed"]), (0, "done", "1", "0"), st)
+        xml = self.gamelist("GBA")
+        self.assertIn("<name>Mother 3</name>", xml)
+        self.assertNotIn("notgame", xml)
+        self.assertEqual(len(self.calls("jeuRecherche.php")), 1)
+
     def test_a_reply_over_12_mb_is_refused_and_the_next_game_goes_on(self):
         data = b"huge" * 100
         self.rom("GBA", "A.gba", data)

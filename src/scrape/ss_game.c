@@ -105,6 +105,11 @@ static void media_pick(const struct ssj *j, int medias, const char *const *types
 	}
 }
 
+int ss_game_notgame(const struct ssj *j, int jeu)
+{
+	return ssj_eq(j, ssj_get(j, jeu, "notgame"), "true");
+}
+
 int ss_game_read(const struct ssj *j, int jeu, const char *lang, const char *const *regions, int nreg, struct ss_game *g)
 {
 	memset(g, 0, sizeof *g);
@@ -254,6 +259,7 @@ int ss_search_pick(const struct ssj *j, const char *want_key)
 	if (!want_key[0]) return -1;
 	for (int i = 0; i < n; i++) {
 		int jeu = ssj_item(j, jeux, i), noms = ssj_get(j, jeu, "noms");
+		if (ss_game_notgame(j, jeu)) continue;
 		int k = noms >= 0 && j->tok[noms].type == SSJ_ARRAY ? j->tok[noms].count : 0;
 		for (int x = 0; x < k; x++) {
 			char name[256], key[256];
