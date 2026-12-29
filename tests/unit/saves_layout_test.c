@@ -66,32 +66,44 @@ void test_saves_dirs(void)
 	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-saves-%d", (int)getpid());
 	rm_tree();
 	mkdir(g_dir, 0755);
-	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("GBA"), "Game.x", saves, sizeof saves, states, sizeof states), 0);
+	const struct pp_emulator *gpsp = pp_emu_find("GBA", "gpsp"), *mgba = pp_emu_find("GBA", "mgba");
+	CHECK(gpsp && mgba && mgba->core);
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("GBA"), gpsp, "Game.x", saves, sizeof saves, states, sizeof states), 0);
 	snprintf(want, sizeof want, "%s/Saves/gba", g_dir); CHECK_STR(saves, want);
 	/* The exit save's path, each emulator's; nothing made for it. */
 	char exit_state[600];
-	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), "/g/Roms/GBA/Sub/Metroid (USA).gba", 0, exit_state, sizeof exit_state), 0);
-	CHECK_STR(exit_state, "/g/States/gba/Metroid (USA).state.auto");
-	CHECK_EQ(pp_exit_state_path("/g", sys_named("PSP"), "/g/Roms/PSP/Game.iso", 1, exit_state, sizeof exit_state), 0);
+	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), gpsp, "/g/Roms/GBA/Sub/Metroid (USA).gba", exit_state, sizeof exit_state), 0);
+	CHECK_STR(exit_state, "/g/States/gba/gpSP/Metroid (USA).state.auto");
+	CHECK_EQ(pp_exit_state_path("/g", sys_named("PSP"), pp_emu_find("PSP", "standalone"), "/g/Roms/PSP/Game.iso", exit_state, sizeof exit_state), 0);
 	CHECK_STR(exit_state, "/g/Saves/PSP/PPSSPP_STATE/Game.auto.ppst");
-	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), "/g/Roms/GBA/.hidden", 0, exit_state, sizeof exit_state), 0);
-	CHECK_STR(exit_state, "/g/States/gba/.hidden.state.auto");
-	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), "/g/Roms/GBA/Game.gba", 0, exit_state, 10), -1);
-	snprintf(want, sizeof want, "%s/States/gba", g_dir); CHECK_STR(states, want);
-	CHECK(is_dir_("Saves/gba") && is_dir_("States/gba") && is_dir_("Screenshots"));
-	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("PSP"), "Game.x", saves, sizeof saves, states, sizeof states), 0);
+	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), gpsp, "/g/Roms/GBA/.hidden", exit_state, sizeof exit_state), 0);
+	CHECK_STR(exit_state, "/g/States/gba/gpSP/.hidden.state.auto");
+	CHECK_EQ(pp_exit_state_path("/g", sys_named("GBA"), gpsp, "/g/Roms/GBA/Game.gba", exit_state, 10), -1);
+	snprintf(want, sizeof want, "%s/States/gba/gpSP", g_dir); CHECK_STR(states, want);
+	CHECK(is_dir_("Saves/gba") && is_dir_("States/gba/gpSP") && is_dir_("Screenshots"));
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("PSP"), NULL, "Game.x", saves, sizeof saves, states, sizeof states), 0);
 	snprintf(want, sizeof want, "%s/Saves", g_dir); CHECK_STR(saves, want);
-	snprintf(want, sizeof want, "%s/States/psp", g_dir); CHECK_STR(states, want);
+	snprintf(want, sizeof want, "%s/States/psp/PPSSPP", g_dir); CHECK_STR(states, want);
 	CHECK(!is_dir_("Saves/PSP"));
-	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("DC"), "Game.x", saves, sizeof saves, states, sizeof states), 0);
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("DC"), NULL, "Game.x", saves, sizeof saves, states, sizeof states), 0);
 	snprintf(want, sizeof want, "%s/Saves/dreamcast", g_dir); CHECK_STR(saves, want);
+	/* Another core: its own states, the same in-game saves. */
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("GBA"), mgba, "/r/Game.gba", saves, sizeof saves, states, sizeof states), 0);
+	snprintf(want, sizeof want, "%s/Saves/gba", g_dir); CHECK_STR(saves, want);
+	snprintf(want, sizeof want, "%s/States/gba/mGBA", g_dir); CHECK_STR(states, want);
+	CHECK(is_dir_("States/gba/mGBA"));
+	CHECK_EQ(pp_exit_state_path(g_dir, sys_named("GBA"), mgba, "/r/Game.gba", exit_state, sizeof exit_state), 0);
+	snprintf(want, sizeof want, "%s/States/gba/mGBA/Game.state.auto", g_dir); CHECK_STR(exit_state, want);
+	CHECK(!pp_states_there(g_dir, sys_named("GBA"), "/r/Game.gba"));
+	puts_("States/gba/mGBA/Game.state1", "state");
+	CHECK(pp_states_there(g_dir, sys_named("GBA"), "/r/Game.gba"));
 	/* The name from before: used while it is the only one; with both, the newer save's side, the states' by themselves. */
 	rm_tree();
 	mkdir(g_dir, 0755);
 	puts_("Saves/PS/Other.srm", "save");
-	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("PS"), "/r/Game.cue", saves, sizeof saves, states, sizeof states), 0);
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("PS"), NULL, "/r/Game.cue", saves, sizeof saves, states, sizeof states), 0);
 	snprintf(want, sizeof want, "%s/Saves/PS", g_dir); CHECK_STR(saves, want);
-	snprintf(want, sizeof want, "%s/States/psx", g_dir); CHECK_STR(states, want);
+	snprintf(want, sizeof want, "%s/States/psx/PCSX-ReARMed", g_dir); CHECK_STR(states, want);
 	puts_("Saves/PS/Game.srm", "old");
 	mkdir_("Saves/psx");
 	pp_saves_path(g_dir, sys_named("PS"), "/r/Game.cue", saves, sizeof saves);
@@ -106,17 +118,130 @@ void test_saves_dirs(void)
 	pp_saves_path(g_dir, sys_named("PS"), "/r/Game.cue", saves, sizeof saves);
 	snprintf(want, sizeof want, "%s/Saves/PS", g_dir); CHECK_STR(saves, want);
 	puts_("States/PS/Game.state.auto", "state");
-	CHECK_EQ(pp_exit_state_path(g_dir, sys_named("PS"), "/r/Game.cue", 0, exit_state, sizeof exit_state), 0);
+	CHECK_EQ(pp_exit_state_path(g_dir, sys_named("PS"), NULL, "/r/Game.cue", exit_state, sizeof exit_state), 0);
 	snprintf(want, sizeof want, "%s/States/PS/Game.state.auto", g_dir); CHECK_STR(exit_state, want);
 	rm_tree();
 	mkdir(g_dir, 0755);
-	CHECK_EQ(pp_saves_dirs(g_dir, NULL, "Game.x", saves, sizeof saves, states, sizeof states), -1);
+	CHECK_EQ(pp_saves_dirs(g_dir, NULL, NULL, "Game.x", saves, sizeof saves, states, sizeof states), -1);
 	CHECK(is_dir_("Screenshots") && !is_dir_("Saves") && !is_dir_("States"));
 	/* A folder that cannot be made (a file in the way): none named. */
 	puts_("Saves/snes", "a file");
-	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("SNES"), "Game.x", saves, sizeof saves, states, sizeof states), -1);
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named("SNES"), NULL, "Game.x", saves, sizeof saves, states, sizeof states), -1);
 	for (int i = 0; i < pp_system_count; i++)
 		CHECK_EQ(pp_system_saves_at_root(&pp_systems[i]), !strcmp(pp_systems[i].key, "PSP"));
+	rm_tree();
+}
+
+static void check_states(const char *key, const struct pp_emulator *e, const char *want_rel)
+{
+	char saves[600], states[600], want[600];
+	CHECK_EQ(pp_saves_dirs(g_dir, sys_named(key), e, "/r/Game.x", saves, sizeof saves, states, sizeof states), 0);
+	snprintf(want, sizeof want, "%s/%s", g_dir, want_rel);
+	CHECK_STR(states, want);
+}
+
+/* States loose in States/<system>, from a version before the cores' folders. */
+void test_loose_states(void)
+{
+	static const struct { const char *name; size_t stem; } names[] = {
+		{ "Game.state", 4 }, { "Game.state12", 4 }, { "Game.state.auto", 4 }, { "Game.state1.png", 4 }, { "Game.state.auto.png", 4 },
+		{ "Game.state.auto.bak", 4 }, { "Game.state of play.state3", 18 }, { "A.b.state", 3 }, { "Game.stateful", 0 }, { "Game.srm", 0 },
+		{ ".state", 0 }, { "._Game.state", 0 }, { "Game.state1x", 0 }, { "gpSP", 0 }, { "Game.replay1", 0 },
+	};
+	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) CHECK_EQ(pp_state_stem(names[i].name), names[i].stem);
+
+	const struct pp_emulator *gpsp = pp_emu_find("GBA", "gpsp"), *mgba = pp_emu_find("GBA", "mgba");
+	char p[600], want[600];
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-loose-%d", (int)getpid());
+	rm_tree();
+	mkdir(g_dir, 0755);
+	/* Another game's say nothing about this one. */
+	puts_("States/gba/Game 2.state1", "x");
+	check_states("GBA", gpsp, "States/gba/gpSP");
+	/* Its own: gpSP's, and no other's. */
+	puts_("States/gba/Game.state2", "slot");
+	age_("States/gba/Game.state2", 50);
+	CHECK(pp_states_there(g_dir, sys_named("GBA"), "/r/Game.x"));
+	check_states("GBA", gpsp, "States/gba");
+	check_states("GBA", mgba, "States/gba/mGBA");
+	/* In both: the newer side. */
+	puts_("States/gba/gpSP/Game.state2", "slot");
+	age_("States/gba/gpSP/Game.state2", 100);
+	check_states("GBA", gpsp, "States/gba");
+	age_("States/gba/Game.state2", 200);
+	check_states("GBA", gpsp, "States/gba/gpSP");
+	/* One that did not load does not count as new. */
+	puts_("States/gba/Game.state.auto.bak", "bad");
+	check_states("GBA", gpsp, "States/gba/gpSP");
+	/* A noted exit save: the newer of the two, or the one there is; never another core's. */
+	puts_("States/gba/gpSP/Game.state.auto", "own");
+	puts_("States/gba/Game.state.auto", "loose");
+	age_("States/gba/gpSP/Game.state.auto", 100);
+	snprintf(p, sizeof p, "%s/States/gba/gpSP/Game.state.auto", g_dir);
+	snprintf(want, sizeof want, "%s/States/gba/Game.state.auto", g_dir);
+	CHECK_EQ(pp_state_follow(g_dir, sys_named("GBA"), gpsp, p, sizeof p), 1); CHECK_STR(p, want);
+	CHECK_EQ(pp_state_follow(g_dir, sys_named("GBA"), gpsp, p, sizeof p), 0);
+	unlink(want);
+	CHECK_EQ(pp_state_follow(g_dir, sys_named("GBA"), gpsp, p, sizeof p), 1);
+	snprintf(want, sizeof want, "%s/States/gba/gpSP/Game.state.auto", g_dir); CHECK_STR(p, want);
+	puts_("States/gba/Game.state.auto", "loose");
+	snprintf(p, sizeof p, "%s/States/gba/mGBA/Game.state.auto", g_dir);
+	CHECK_EQ(pp_state_follow(g_dir, sys_named("GBA"), mgba, p, sizeof p), 0);
+	/* With the folder's name from before too, all three count. */
+	puts_("States/PS/Game.state1", "oldest name");
+	check_states("PS", NULL, "States/PS");
+	puts_("States/psx/Game.state1", "loose");
+	age_("States/PS/Game.state1", 100);
+	check_states("PS", NULL, "States/psx");
+	puts_("States/psx/PCSX-ReARMed/Game.state1", "own");
+	age_("States/psx/Game.state1", 50);
+	check_states("PS", NULL, "States/psx/PCSX-ReARMed");
+	age_("States/psx/PCSX-ReARMed/Game.state1", 200);
+	age_("States/psx/Game.state1", 300);
+	check_states("PS", NULL, "States/PS");
+	/* Only that folder, and no state in it: it keeps being the one, so that it can be renamed whole. */
+	puts_("States/DC/Other.state1", "x");
+	check_states("DC", NULL, "States/DC");
+	/* A rename that the power cut in the middle: the states are found again first. */
+	puts_("States/snes.pp-rename/Game.state1", "x");
+	check_states("SNES", NULL, "States/snes");
+	rm_tree();
+}
+
+/* A state that did not load is kept beside the game's next one. */
+void test_state_keep(void)
+{
+	char state[600], other[600];
+	struct stat st;
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-keep-%d", (int)getpid());
+	rm_tree();
+	mkdir(g_dir, 0755);
+	puts_("Game.state.auto", "one");
+	snprintf(state, sizeof state, "%s/Game.state.auto", g_dir);
+	snprintf(other, sizeof other, "%s/resume.state", g_dir);
+	CHECK_EQ(pp_state_keep(state, state), 0);
+	CHECK_STR(text_of("Game.state.auto.bak"), "one");
+	CHECK(stat(state, &st) != 0);
+	CHECK_EQ(pp_state_keep(state, state), -1); /* none */
+	/* One a game, the newest. */
+	puts_("resume.state", "two");
+	CHECK_EQ(pp_state_keep(other, state), 0);
+	CHECK_STR(text_of("Game.state.auto.bak"), "two");
+	puts_("Game.state.auto", "an older one");
+	age_("Game.state.auto", 100);
+	CHECK_EQ(pp_state_keep(state, state), 1);
+	CHECK_STR(text_of("Game.state.auto.bak"), "two");
+	CHECK_STR(text_of("Game.state.auto"), "an older one");
+	/* From another filesystem, as with States on a games card (where there is one to test with). */
+	struct stat here;
+	if (stat("/dev/shm", &st) == 0 && stat(g_dir, &here) == 0 && st.st_dev != here.st_dev) {
+		snprintf(other, sizeof other, "/dev/shm/pp-unit-keep-%d", (int)getpid());
+		FILE *f = fopen(other, "wb");
+		CHECK(f && fputs("three", f) >= 0 && fclose(f) == 0);
+		CHECK_EQ(pp_state_keep(other, state), 0);
+		CHECK_STR(text_of("Game.state.auto.bak"), "three");
+		CHECK(stat(other, &st) != 0);
+	}
 	rm_tree();
 }
 

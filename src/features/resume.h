@@ -25,6 +25,7 @@
 /* RetroArch's exit when PP_RESUME_LOAD's state could not be loaded (the patch's PP_RESUME_EXIT_FAILED): nothing of
  * that run was written, and the menu shows its own screen, with no message. */
 #define PP_RESUME_LOAD_FAILED 75
+#define PP_CORE_ID_LEN 80
 
 /* One marker: key=value lines. */
 struct pp_resume {
@@ -32,9 +33,9 @@ struct pp_resume {
 	char system[32];      /* the system's key (systems.h) */
 	char rom[4096];       /* the game's path, as launched (pp_launch_req) */
 	long long rom_size, rom_mtime;
-	char core[700];       /* the core's path, as find_core gave it */
+	char core[700];       /* the core's path, as pp_emu_program gave it (worker.h) */
 	long long core_size;
-	char core_id[80];     /* the core's GNU build id in hex ("build:<hex>"), or "mtime:<seconds>" without one */
+	char core_id[PP_CORE_ID_LEN]; /* the core's GNU build id in hex ("build:<hex>"), or "mtime:<seconds>" without one */
 	int has_state;        /* state=game.state: 1; state=none (hardcore: the game starts fresh): 0 */
 	long long state_size; /* the state file's size, when has_state */
 	char why[16];         /* what powered off: hold (Power held) or autooff (Power off delay) */

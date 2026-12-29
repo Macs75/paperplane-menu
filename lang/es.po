@@ -155,10 +155,6 @@ msgid "Resume game"
 msgstr "Reanudar juego"
 
 #: src/core/settings.c
-msgid "PSP emulator"
-msgstr "Emulador de PSP"
-
-#: src/core/settings.c
 msgid "Clock"
 msgstr "Reloj"
 
@@ -340,10 +336,6 @@ msgstr "24 horas"
 #: src/features/cheevos_screen.c src/features/netapps_screen.c src/features/scraper_screen.c src/features/wifi_screen.c
 msgid "On"
 msgstr "Activado"
-
-#: src/core/settings.c
-msgid "Standalone"
-msgstr "Independiente"
 
 #: src/core/settings.c src/features/update_screen.c
 msgid "Beta"
@@ -696,6 +688,10 @@ msgstr "Requiere activar el salvapantallas"
 #: src/core/ui.c
 msgid "2nd SD card"
 msgstr "Segunda tarjeta SD"
+
+#: src/core/ui.c
+msgid "Emulators"
+msgstr "Emuladores"
 
 #: src/core/ui.c
 msgid "Copy them to the folders in Roms on GAMES."

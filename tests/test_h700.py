@@ -306,7 +306,7 @@ class TestScreens(Base):
             self.keep(name, png)
         # Menu + volume up (after 8 in Settings): brightness 9, as F on the V4, in the class's own range.
         self.assertEqual(self.bl_value("brightness"), BL_MAX * 9 // 10)
-        self.assertIn("game_launch system=GBA core=%s/gpsp_libretro.so rom=%s/Roms/gba/Advance Wars (USA).gba"
+        self.assertIn("game_launch system=GBA core=%s/mgba_libretro.so rom=%s/Roms/gba/Advance Wars (USA).gba"
                       % (self.cores, self.games), r.stdout)
 
     def test_grid(self):
@@ -358,7 +358,7 @@ class TestGames(Base):
         self.assertEqual(args[:3], ["--verbose", "--config", "/frontend/paperplane/retroarch.cfg"])
         self.assertEqual(args[3], "--appendconfig")
         self.assertEqual(args[4], "%s/retroarch-runtime.cfg|%s/PaperPlane/retroarch-append.cfg" % (self.run_dir, self.games))
-        self.assertEqual(args[5:8], ["-L", os.path.join(self.cores, "gpsp_libretro.so"),
+        self.assertEqual(args[5:8], ["-L", os.path.join(self.cores, "mgba_libretro.so"),
                                      os.path.join(self.games, "Roms", "gba", "Other.gba")])
         env = read(os.path.join(self.run_dir, "ra-env"))
         self.assertIn("TZ=UTC0\n", env)
@@ -636,7 +636,7 @@ class TestGames(Base):
         saves = os.path.join(self.games, "Saves", "dreamcast")
         self.assertIn('system_directory = "%s/Bios/DC"\n' % self.games, first)
         self.assertIn('savefile_directory = "%s"\n' % saves, first)
-        self.assertIn('savestate_directory = "%s/States/dreamcast"\n' % self.games, first)
+        self.assertIn('savestate_directory = "%s/States/dreamcast/Flycast"\n' % self.games, first)
         self.assertEqual(os.listdir(saves), [])
         self.assertEqual(sorted(os.listdir(shared)), ["dc_boot.bin", "vmu_save_A1.bin"])
         write(opts, read(opts).replace('"All VMUs"', '"disabled"'))
@@ -662,9 +662,11 @@ class TestGames(Base):
 
     def test_no_core_for_a_system(self):
         self.games_in("GBA", "Game.gba")
-        os.unlink(os.path.join(self.cores, "gpsp_libretro.so"))
+        for core in ("gpsp", "mgba", "arq_gba"):
+            os.unlink(os.path.join(self.cores, core + "_libretro.so"))
         r = self.go("wait\nwaitall\npress A\nwait\npress A\nquit\n")
-        self.assertIn("game_no_core system=GBA core=gpsp_libretro.so", r.stdout)
+        self.assertIn("game_no_core system=GBA core=mgba_libretro.so", r.stdout)
+        self.assertIn("host banner No core for this system: mgba_libretro.so\n", r.stdout)
         self.assertNotIn("game_launch", r.stdout)
 
     def test_a_power_tap_in_a_game_sleeps_and_a_hold_stops_it(self):
@@ -817,7 +819,7 @@ class TestResumeH700(Base):
         r = self.go("waitall\npress START\n" + "press DOWN\n" * 7 + "press RIGHT\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertGreaterEqual(at_ms(r.stdout, "settings_saved") - at_ms(r.stdout, "host settings_rows"), 1500)  # the debounce
-        self.assertTrue(read(os.path.join(self.games, "PaperPlane", "settings.txt")).endswith("resume_game=off\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"))
+        self.assertTrue(read(os.path.join(self.games, "PaperPlane", "settings.txt")).endswith("resume_game=off\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"))
 
 
 # PaperPlane's pphold as a stand-in: logs its argument, exits $FAKE_PPHOLD_RC (0 without it).
@@ -4877,7 +4879,7 @@ class TestHdmi(Sleepy):
         """A cable in, and one GBA game in Recent games with a state and a 720x480 frame."""
         self.cable(True)
         rom = os.path.join(self.games, "Roms", "gba", "Game.gba")
-        state = os.path.join(self.games, "States", "gba", "Game.state.auto")
+        state = os.path.join(self.games, "States", "gba", "mGBA", "Game.state.auto")
         folder = os.path.join(self.games, "PaperPlane", "recent")
         write(rom, "")
         write(state, "a state")
@@ -4886,7 +4888,7 @@ class TestHdmi(Sleepy):
             fh.write(b"PPSC" + struct.pack("<HHHHIHHHH", 2, 1, 16, 12, 16 * 12 * 2, 720, 480, 720, 480) +
                      struct.pack("<H", 0x07E0) * (16 * 12))
         write(os.path.join(folder, "recent.txt"),
-              f"version=1\ngame={rom}\nsystem=GBA\nstate={state}\nframe=game.screen\nplayed_at=1794571200\n")
+              f"version=1\ngame={rom}\nsystem=GBA\nstate={state}\nframe=game.screen\nemulator=mgba\nplayed_at=1794571200\n")
 
     def test_the_switcher_zoom_on_the_tv(self):
         """A in Recent games on the TV: the zoom starts on Recent games as it was (held at 0) and ends on the Resuming
@@ -5039,6 +5041,26 @@ class TestHdmi(Sleepy):
         runtime = read(os.path.join(self.run_dir, "retroarch-runtime.cfg"))
         self.assertIn('video_monitor_index = "2"\n', runtime)
         self.assertEqual(self.writes(), ["on", "detect", "detect"])
+
+    def test_a_switch_of_output_keeps_the_core(self):
+        """A state of gpSP's resumed with the setting at mGBA: gpSP again on the TV."""
+        self.games_in("GBA", "Game.gba")
+        state = os.path.join(self.games, "States", "gba", "gpSP", "Game.state.auto")
+        write(state, "a state")
+        out = self.hgo(self.UP + "press A\nwait\npress A\ningame hdmi 1\nwaitlog game_relaunch\nwaitlog menu_back\nquit\n",
+                       env={"FAKE_RA_MODE": "wait", "FAKE_RESUME": "1", "FAKE_RA_WAIT": "2000", "FAKE_RA_RESUMED_WAIT": "10", "FAKE_RA_END_RC": "0"})
+        self.assertIn("list_resume system=GBA emulator=gpsp\n", out)
+        self.assertEqual(re.findall(r"game_launch system=GBA core=\S+/(\w+\.so) ", out), ["gpsp_libretro.so"] * 2)
+        self.assertIn(" switch=1 output=tv\n", out)
+
+    def test_a_state_that_does_not_load_on_the_other_output(self):
+        """The menu, and the place in the game set aside beside its exit saves."""
+        self.games_in("GBA", "Game.gba")
+        out = self.hgo(self.UP + "press A\nwait\npress A\ningame hdmi 1\nwaitlog game_relaunch\nwaitlog menu_back\nquit\n",
+                       env={"FAKE_RA_MODE": "wait", "FAKE_RESUME": "1", "FAKE_RA_WAIT": "2000", "FAKE_RA_RESUMED_WAIT": "10", "FAKE_RA_END_RC": "75"})
+        self.assertIn("state_kept system=GBA result=kept\n", out)
+        self.assertEqual(os.listdir(os.path.join(self.games, "States", "gba", "mGBA")), ["Game.state.auto.bak"])
+        self.assertFalse(os.path.exists(os.path.join(self.games, "PaperPlane", "resume", "game.state")))
 
     def test_plug_on_recent_games_in_a_game(self):
         """Menu+Select in a game (main.c quick_*), then the TV plugged in: the game goes on at once, only to save and quit,

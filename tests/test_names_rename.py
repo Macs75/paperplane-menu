@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The one-time rename of 0.1.0's folders and its BIOS files (src/features/names_rename.h), through tests/names_rename_check.c: on this
+"""The one-time rename of 0.1.0's folders and its BIOS files, and the move of the states loose in a system's folder into
+their core's (src/features/names_rename.h), through tests/names_rename_check.c: on this
 computer's file system, and on macOS on FAT32 and exFAT disk images, whose names have no case.
 
   python3 -I tests/test_names_rename.py"""
@@ -21,7 +22,7 @@ KEYS = chip_systems("h700")
 MOVED = [k for k in KEYS if k.lower() != FOLDERS[k]]
 SOURCES = ["tests/names_rename_check.c"] + ["src/features/%s.c" % n for n in (
     "names_rename", "gamescard", "port_mounts", "resume", "saves_layout", "save_note", "psp_disc")] + [
-    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "log", "chip")] + [
+    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "emulators", "log", "chip")] + [
     "src/chip/rk3326/chip_rk3326.c", "src/chip/h700/chip_h700.c"]
 INC = ["-Isrc/core", "-Isrc/features", "-Isrc/chip/mainline", "-Isrc/chip/rk3326", "-Isrc/chip/h700", "-Isrc/scrape"]
 CUT = 77  # the check program's exit code when PP_RENAME_STOP ended it
@@ -140,6 +141,9 @@ class TestRename(Card):
         own = sorted(FOLDERS[k] for k in self.KEYS)
         self.assertEqual(self.names("Roms"), own, why)
         self.assertEqual(self.names("States"), own, why)
+        for k in self.KEYS:
+            if k != "PORTS":
+                self.assertFalse([n for n in self.names("States/" + FOLDERS[k]) if ".state" in n], (why, k))
         self.assertEqual(self.names("Saves"), sorted(["PSP"] + [f for f in own if f != "psp"]), why)
         self.assertTrue(os.path.exists(self.path("PaperPlane", "names-done")), why)
         self.assertEqual(self.go("due").stdout, "0\n", why)
@@ -232,7 +236,7 @@ class TestRename(Card):
         self.assertEqual(self.names("Saves/PS"), ["Theirs.cue.rtc", "Theirs.cue.sav"])
         self.assertEqual(self.names("Saves/psx"), ["Ours.rtc", "Ours.srm"])
         self.assertEqual(self.go("due").stdout, "0\n")
-        self.assertEqual([p for p in self.games()["PS"]], [("Roms/psx/Ours.cue", "Saves/psx", "States/psx")])
+        self.assertEqual([p for p in self.games()["PS"]], [("Roms/psx/Ours.cue", "Saves/psx", "States/psx/PCSX-ReARMed")])
 
     def test_a_device_with_the_old_names_goes_on_syncing(self):
         """After the rename here, saves of a device that still has 0.1.0 arrive under its names: the newer one is played, also with
@@ -389,6 +393,138 @@ class TestRename(Card):
             self.assertEqual(read(self.path("Bios", "bios_CD_U.bin")), "U")
             self.assertEqual(self.go("due").stdout, "0\n")
 
+    # ---- states ----
+
+    STATES = ("Game.state", "Game.state1", "Game.state12.png", "Game.state.auto", "Game.state.auto.png", "Game.state.auto.bak",
+              "Game (USA) v1.1.state3", "Foo.state of play.state")
+    NOT_STATES = ("Game.txt", "Game.stateful", ".hidden.state", "Game.replay", "Folder.state/x", "mGBA/Game.state", "arqGBA/Game.state.auto")
+
+    def loose_card(self):
+        """As 0.2.0 leaves it: its names, and the states of every core in the system's folder."""
+        self.put("PaperPlane/names-done", "")
+        for f in FOLDERS.values():
+            os.makedirs(self.path("Roms", f), exist_ok=True)
+        self.put("Roms/gba/Game.gba")
+        for n in self.STATES + self.NOT_STATES:
+            self.put("States/gba/" + n, "gba " + n)
+        for n in ("Game.state", "Game.state.auto"):
+            self.put("States/psx/" + n, "psx " + n)
+            self.put("States/sgb/" + n, "sgb " + n)
+
+    def assert_moved(self, why=""):
+        want = {"States/gba/" + n: "gba " + n for n in self.NOT_STATES}
+        want.update({"States/gba/gpSP/" + n: "gba " + n for n in self.STATES})
+        for folder, core in (("psx", "PCSX-ReARMed"), ("sgb", "mGBA")):
+            want.update({"States/%s/%s/%s" % (folder, core, n): folder + " " + n for n in ("Game.state", "Game.state.auto")})
+        self.assertEqual({k: v for k, v in self.tree().items() if k.startswith("States/")}, want, why)
+        self.assertEqual(self.go("due").stdout, "0\n", why)
+
+    def test_the_states_go_into_their_cores_folder(self):
+        self.loose_card()
+        self.assertEqual(self.games()["GBA"][0][2], "States/gba")
+        self.assertEqual(self.go("due").stdout, "1\n")
+        self.go("run")
+        self.assert_moved()
+        self.assertEqual(self.games()["GBA"][0][2], "States/gba/gpSP")
+        before = self.tree()
+        self.go("run")
+        self.assertEqual(self.tree(), before)
+
+    def test_the_power_goes_while_the_states_move(self):
+        cut, after = 0, None
+        while after != 0:
+            self.fresh()
+            self.loose_card()
+            before = sorted(self.tree().values())
+            after = self.go("run", cut=cut).returncode
+            self.assertEqual(sorted(self.tree().values()), before, cut)
+            where = self.games()["GBA"][0][2]
+            self.assertIn("Game.state", " ".join(self.names(where)), cut)
+            self.go("run")
+            self.assert_moved("cut at %d" % cut)
+            cut += 1
+        self.assertGreater(cut, len(self.STATES) + 4)
+
+    def test_a_state_in_both_places(self):
+        """The game's stay, all of them, and the newer side is played; every other game's move. A kept copy holds nothing."""
+        self.put("PaperPlane/names-done", "")
+        for g in ("Both", "Both 2", "Alone"):
+            self.put("Roms/gba/%s.gba" % g)
+        self.put("States/gba/Both.state.auto", "loose")
+        self.put("States/gba/Both.state1", "loose 1")
+        self.put("States/gba/Both 2.state1", "another game")
+        self.put("States/gba/Alone.state1", "alone")
+        self.put("States/gba/Alone.state.auto.bak", "loose kept")
+        self.put("States/gba/gpSP/Both.state.auto", "own", age=1000)
+        self.put("States/gba/gpSP/Alone.state.auto.bak", "own kept")
+        before = sorted(self.tree().values())
+        self.go("run")
+        self.assertEqual(sorted(self.tree().values()), before)
+        self.assertEqual(self.names("States/gba"), ["Alone.state.auto.bak", "Both.state.auto", "Both.state1", "gpSP"])
+        self.assertEqual(self.names("States/gba/gpSP"), ["Alone.state.auto.bak", "Alone.state1", "Both 2.state1", "Both.state.auto"])
+        self.assertEqual(self.go("due").stdout, "0\n")
+        where = lambda: {os.path.basename(rom): states for rom, _, states in self.games()["GBA"]}
+        self.assertEqual(where(), {"Both.gba": "States/gba", "Both 2.gba": "States/gba/gpSP", "Alone.gba": "States/gba/gpSP"})
+        self.put("States/gba/gpSP/Both.state.auto", "own")
+        self.put("States/gba/Both.state.auto", "loose", age=1000)
+        self.put("States/gba/Both.state1", "loose 1", age=1000)
+        self.assertEqual(where()["Both.gba"], "States/gba/gpSP")
+
+    def test_old_names_and_states_together(self):
+        """0.1.0's folder with states already in both newer places: whatever the order, each file is in one place."""
+        for cut in (*range(9), None):
+            self.fresh()
+            self.put("PaperPlane/names-done", "")
+            self.put("Roms/PS/Game.cue")
+            self.put("States/PS/Game.state1", "oldest 1")
+            self.put("States/PS/Alone.state", "oldest")
+            self.put("States/PS/Taken.state", "oldest")
+            self.put("States/psx/Game.state2", "loose 2")
+            self.put("States/psx/PCSX-ReARMed/Game.state3", "own 3")
+            self.put("States/psx/PCSX-ReARMed/Taken.state", "own")
+            before = sorted(self.tree().values())
+            self.go("run", cut=cut)
+            self.go("run")
+            self.assertEqual(sorted(self.tree().values()), before, cut)
+            self.assertEqual(self.names("States/psx/PCSX-ReARMed"), ["Alone.state", "Game.state1", "Game.state2", "Game.state3", "Taken.state"], cut)
+            self.assertEqual((self.names("States/PS"), self.names("States/psx")), (["Taken.state"], ["PCSX-ReARMed"]), cut)
+            self.assertEqual(self.go("due").stdout, "0\n", cut)
+
+    def test_a_state_sent_later_by_an_older_version(self):
+        self.loose_card()
+        self.go("run")
+        self.put("PaperPlane/sync/enabled", "1\n")
+        self.put("States/gba/New.state.auto", "sent")
+        self.put("Roms/gba/New.gba")
+        self.assertEqual(self.go("due").stdout, "0\n", "Syncthing is on")
+        self.assertEqual({os.path.basename(rom): states for rom, _, states in self.games()["GBA"]},
+                         {"Game.gba": "States/gba/gpSP", "New.gba": "States/gba"})
+        self.put("PaperPlane/sync/enabled", "0\n")
+        self.assertEqual(self.go("due").stdout, "1\n")
+        self.go("run")
+        self.assertEqual(read(self.path("States", "gba", "gpSP", "New.state.auto")), "sent")
+
+    def test_the_states_stay_in_an_updates_first_start_and_while_syncthing_is_on(self):
+        self.loose_card()
+        before = self.tree()
+        write(os.path.join(self.tmp, "none"), "root=/dev/mmcblk0p4 pp_bc=trial panic=5\n")
+        self.go("run")
+        os.unlink(os.path.join(self.tmp, "none"))
+        self.put("PaperPlane/sync/enabled", "1\n")
+        self.go("run")
+        self.put("PaperPlane/sync/enabled", "0\n")
+        self.go("run", PP_TEST_SWITCH_ON="1")
+        self.assertEqual(self.tree(), before)
+
+    def test_a_file_in_the_folders_place(self):
+        self.put("PaperPlane/names-done", "")
+        self.put("States/gba/gpSP", "a file")
+        self.put("States/gba/Game.state", "state")
+        before = self.tree()
+        self.assertEqual(self.go("due").stdout, "0\n")
+        self.go("run")
+        self.assertEqual(self.tree(), before)
+
     # ---- Syncthing ----
 
     def test_nothing_moves_while_syncthing_is_on(self):
@@ -464,6 +600,20 @@ class TestRename(Card):
         self.assertFalse(os.path.exists(os.path.join(card, "PaperPlane", "names-done")))
         r = self.go("due", **self.env)
         self.assertTrue(r.stdout.endswith("0\n"))
+
+    def test_the_states_on_a_games_card(self):
+        """Those of our own card's copy move; another system's stay, and a game goes on using them."""
+        for ours in (True, False):
+            with self.subTest(ours=ours):
+                card = self.games_card()
+                write(os.path.join(card, "Roms", "gba", "Game.gba"))
+                write(os.path.join(card, "States", "gba", "Game.state"), "slot")
+                if ours:
+                    write(os.path.join(card, "PaperPlane", "retroarch-append.cfg"))
+                self.assertTrue(self.go("due", **self.env).stdout.endswith("%d\n" % ours))
+                self.go("run", **self.env)
+                self.assertEqual(os.listdir(os.path.join(card, "States", "gba")), ["gpSP"] if ours else ["Game.state"])
+                self.assertTrue(self.go("due", **self.env).stdout.endswith("0\n"))
 
     def test_another_systems_card_is_never_changed(self):
         """Ours without the menu's own files; MinUI's and NextUI's, whose folders may be only the tag, with Saves/<tag>;

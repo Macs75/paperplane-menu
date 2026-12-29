@@ -17,6 +17,9 @@
 
 #define NOTE_TEXT_MAX (PP_SN_MAX * 80 + 80)
 
+/* What wrote a state with no emulator line: the core whose states were loose (emulators.h). */
+static const struct pp_emulator *unnamed(const char *system) { return pp_emu_of_core(system, pp_loose_core(system)); }
+
 int pp_recent_format(const struct pp_recent *l, char *out, size_t len)
 {
 	size_t at = 0;
@@ -26,10 +29,11 @@ int pp_recent_format(const struct pp_recent *l, char *out, size_t len)
 	at = (size_t)n;
 	for (int i = 0; i < l->n; i++) {
 		const struct pp_recent_entry *e = &l->e[i];
+		const char *word = e->emu && e->emu != unnamed(e->system) ? e->emu->word : "";
 		if (pp_sn_format(&e->note, note, sizeof note) < 0) return -1;
-		n = snprintf(out + at, len - at, "game=%s\nsystem=%s\nstate=%s\nframe=%s\n%s%s%s%s%s%s%s%s%splayed_at=%lld\n", e->rom, e->system,
+		n = snprintf(out + at, len - at, "game=%s\nsystem=%s\nstate=%s\nframe=%s\n%s%s%s%s%s%s%s%s%s%s%s%s%s%splayed_at=%lld\n", e->rom, e->system,
 		             e->state[0] ? e->state : "none", e->frame[0] ? e->frame : "none",
-		             e->standalone ? "emulator=standalone\n" : "", e->no_states ? "states=no\n" : "", e->title[0] ? "title=" : "", e->title,
+		             *word ? "emulator=" : "", word, *word ? "\n" : "", e->core_id[0] ? "core_id=" : "", e->core_id, e->core_id[0] ? "\n" : "", e->no_states ? "states=no\n" : "", e->title[0] ? "title=" : "", e->title,
 		             e->title[0] ? "\n" : "", e->card ? "card=" : "", pp_gc_key_text(e->card, key), e->card ? "\n" : "", note, e->played_at);
 		if (n < 0 || (size_t)n >= len - at) return -1;
 		at += (size_t)n;
@@ -51,18 +55,20 @@ static int frame_ok(const char *v)
 	return *v && !strchr(v, '/') && strcmp(v, ".") && strcmp(v, "..");
 }
 
-enum { K_SYSTEM = 1, K_STATE = 2, K_FRAME = 4, K_PLAYED = 8, K_ALL = 15, K_EMULATOR = 16, K_STATES = 32, K_TITLE = 64, K_CARD = 128 /* optional */ };
+enum { K_SYSTEM = 1, K_STATE = 2, K_FRAME = 4, K_PLAYED = 8, K_ALL = 15, K_EMULATOR = 16, K_STATES = 32, K_TITLE = 64, K_CARD = 128, K_CORE_ID = 256 /* optional */ };
 
 /* The entry read so far into the list, when it is whole and good and its game not there yet. */
-static void commit(struct pp_recent *l, const struct pp_recent_entry *cur, int in, int bad, unsigned seen)
+static void commit(struct pp_recent *l, struct pp_recent_entry *cur, const char *emulator, int in, int bad, unsigned seen)
 {
+	cur->emu = seen & K_EMULATOR ? pp_emu_find(cur->system, emulator) : unnamed(cur->system);
+	if ((seen & K_EMULATOR) && !cur->emu) return;
 	if (in && !bad && (seen & K_ALL) == K_ALL && l->n < PP_RECENT_MAX && pp_recent_find(l, cur->rom, cur->card) < 0)
 		l->e[l->n++] = *cur;
 }
 
 int pp_recent_parse(struct pp_recent *l, const char *t, size_t len)
 {
-	char line[4200];
+	char line[4200], emulator[16] = "";
 	struct pp_recent_entry cur;
 	int version = 0, in = 0, bad = 0;
 	unsigned seen = 0;
@@ -89,7 +95,7 @@ int pp_recent_parse(struct pp_recent *l, const char *t, size_t len)
 			version = 1;
 		} else if (!strcmp(k, "game")) {
 			if (!version) goto damaged;
-			commit(l, &cur, in, bad, seen);
+			commit(l, &cur, emulator, in, bad, seen);
 			memset(&cur, 0, sizeof cur);
 			in = 1;
 			seen = 0;
@@ -97,7 +103,8 @@ int pp_recent_parse(struct pp_recent *l, const char *t, size_t len)
 		} else if (in && !pp_sn_parse(&cur.note, k, v)) {
 			unsigned key = !strcmp(k, "system") ? K_SYSTEM : !strcmp(k, "state") ? K_STATE : !strcmp(k, "frame") ? K_FRAME
 			             : !strcmp(k, "played_at") ? K_PLAYED : !strcmp(k, "emulator") ? K_EMULATOR
-			             : !strcmp(k, "states") ? K_STATES : !strcmp(k, "title") ? K_TITLE : !strcmp(k, "card") ? K_CARD : 0;
+			             : !strcmp(k, "states") ? K_STATES : !strcmp(k, "title") ? K_TITLE : !strcmp(k, "card") ? K_CARD
+			             : !strcmp(k, "core_id") ? K_CORE_ID : 0;
 			if (key & seen) bad = 1;
 			seen |= key;
 			if (key == K_SYSTEM) {
@@ -107,8 +114,9 @@ int pp_recent_parse(struct pp_recent *l, const char *t, size_t len)
 			} else if (key == K_FRAME) {
 				if (strcmp(v, "none")) bad |= copy(v, cur.frame, sizeof cur.frame) || !frame_ok(v);
 			} else if (key == K_EMULATOR) {
-				cur.standalone = !strcmp(v, "standalone");
-				bad |= !cur.standalone;
+				bad |= copy(v, emulator, sizeof emulator);
+			} else if (key == K_CORE_ID) {
+				if (copy(v, cur.core_id, sizeof cur.core_id) != 0) cur.core_id[0] = 0;
 			} else if (key == K_STATES) {
 				cur.no_states = !strcmp(v, "no");
 				bad |= !cur.no_states;
@@ -125,17 +133,23 @@ int pp_recent_parse(struct pp_recent *l, const char *t, size_t len)
 			}
 		}
 	}
-	commit(l, &cur, in, bad, seen);
+	commit(l, &cur, emulator, in, bad, seen);
 	if (version) return 0;
 damaged:
 	l->n = 0;
 	return -1;
 }
 
+int pp_recent_same(const char *a, const char *b)
+{
+	if (strcasecmp(a, b)) return 0;
+	return !strcmp(a, b) || pp_same_file(a, b) || (access(a, F_OK) != 0 && access(b, F_OK) != 0);
+}
+
 int pp_recent_find(const struct pp_recent *l, const char *rom, pp_gc_key card)
 {
 	for (int i = 0; i < l->n; i++)
-		if (l->e[i].card == card && !strcasecmp(l->e[i].rom, rom)) return i; /* one file, as on FAT */
+		if (l->e[i].card == card && pp_recent_same(l->e[i].rom, rom)) return i;
 	return -1;
 }
 
@@ -173,7 +187,7 @@ void pp_recent_frame_name(const char *rom, pp_gc_key card, char *out, size_t len
 }
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-#define LIST_TEXT_MAX (PP_RECENT_MAX * (8700 + NOTE_TEXT_MAX) + 64)
+#define LIST_TEXT_MAX (PP_RECENT_MAX * (8800 + NOTE_TEXT_MAX) + 64)
 
 static int load(const char *root, struct pp_recent *l)
 {

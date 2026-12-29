@@ -136,8 +136,7 @@ static int zip_end(const unsigned char *tail, size_t n, uint64_t file_size, uint
 	return -1;
 }
 
-int ss_zip_largest(const unsigned char *tail, size_t tail_len, uint64_t file_size, char *name, size_t name_cap,
-                   uint64_t *size, uint32_t *crc)
+int ss_zip_each(const unsigned char *tail, size_t tail_len, uint64_t file_size, ss_zip_fn fn, void *ctx)
 {
 	uint64_t cd_off, cd_size;
 	unsigned entries;
@@ -146,31 +145,45 @@ int ss_zip_largest(const unsigned char *tail, size_t tail_len, uint64_t file_siz
 	if (cd_off < tail_off) return -2; /* the directory starts before these bytes */
 	const unsigned char *p = tail + (cd_off - tail_off), *end = p + cd_size;
 	if (end > tail + tail_len) return -1;
-	int found = 0;
 	for (unsigned i = 0; i < entries; i++) {
 		if (end - p < 46 || le32(p) != 0x02014b50u) return -1;
 		uint32_t nlen = le16(p + 28), xlen = le16(p + 30), clen = le16(p + 32);
 		if ((uint64_t)(end - p) < 46ull + nlen + xlen + clen) return -1;
-		uint64_t us = le32(p + 24);
-		const char *nm = (const char *)p + 46;
-		int dir = nlen > 0 && nm[nlen - 1] == '/';
-		if (!dir && nlen > 0 && (!found || us > *size)) {
-			/* the member's own name, without the folders inside the archive */
-			const char *base = nm;
-			for (uint32_t k = 0; k < nlen; k++)
-				if (nm[k] == '/' || nm[k] == '\\') base = nm + k + 1;
-			size_t bl = (size_t)(nm + nlen - base);
-			if (bl > 0 && bl < name_cap) {
-				memcpy(name, base, bl);
-				name[bl] = 0;
-				*size = us;
-				*crc = le32(p + 16);
-				found = 1;
-			}
-		}
+		const char *nm = (const char *)p + 46, *base = nm;
+		for (uint32_t k = 0; k < nlen; k++)
+			if (nm[k] == '/' || nm[k] == '\\') base = nm + k + 1;
+		const size_t bl = (size_t)(nm + nlen - base);
+		if (bl > 0) fn(ctx, base, bl, le32(p + 24), le32(p + 16));
 		p += 46 + nlen + xlen + clen;
 	}
-	return found ? 0 : -1;
+	return 0;
+}
+
+struct largest {
+	char *name;
+	size_t cap;
+	uint64_t *size;
+	uint32_t *crc;
+	int found;
+};
+
+static void larger(void *ctx, const char *name, size_t len, uint64_t size, uint32_t crc)
+{
+	struct largest *l = ctx;
+	if (len >= l->cap || (l->found && size <= *l->size)) return;
+	memcpy(l->name, name, len);
+	l->name[len] = 0;
+	*l->size = size;
+	*l->crc = crc;
+	l->found = 1;
+}
+
+int ss_zip_largest(const unsigned char *tail, size_t tail_len, uint64_t file_size, char *name, size_t name_cap,
+                   uint64_t *size, uint32_t *crc)
+{
+	struct largest l = { name, name_cap, size, crc, 0 };
+	const int r = ss_zip_each(tail, tail_len, file_size, larger, &l);
+	return r ? r : l.found ? 0 : -1;
 }
 
 /* ---- reading a file ---- */

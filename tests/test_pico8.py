@@ -330,6 +330,23 @@ class TestPlaying(Pico8):
         self.assertRegex(out, r"game_launch system=PICO8 core=\S*fake08_libretro\.so rom=")
         self.assertFalse(os.path.exists(self.out))
 
+    def test_fake_08s_exit_save(self):
+        """With fake-08's states: A goes on from it in fake-08, but not while PICO-8 itself plays, which leaves it alone."""
+        states = os.path.join(self.games, "States", "pico8", "fake-08")
+        state, picture = os.path.join(states, "A Cart (v1).state.auto"), os.path.join(states, "A Cart (v1).state.auto.png")
+        write(state, "fake-08's")
+        write(picture, "its picture")
+        out = self.ok(self.FIRST + "waitlog menu_back\nquit\n")
+        self.assertIn("list_resume system=PICO8 emulator=retroarch\n", out)
+        self.assertRegex(out, r"game_launch system=PICO8 core=\S*fake08_libretro\.so rom=")
+        self.program()
+        out = self.ok(self.SECOND + self.QUIT)
+        self.assertNotIn("list_resume", out)
+        self.assertIn("game_launch system=PICO8 emulator=pico8 ", out)
+        self.assertEqual((read(state), read(picture)), ("fake-08's", "its picture"))
+        os.remove(os.path.join(self.p8, "pico8_64"))
+        self.assertIn("list_resume system=PICO8 emulator=retroarch\n", self.ok(self.SECOND + "waitlog menu_back\nquit\n"))
+
     def test_quit_game_closes_it_at_once(self):
         """Quit game's hotkey (Menu+Start), either button first, Recent games on or off; no error, and never the same
         buttons alone."""

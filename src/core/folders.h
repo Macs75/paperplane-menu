@@ -59,8 +59,11 @@ int pp_roms_paths(const struct pp_roms *r, const char *root, const struct pp_sys
  * NULL when path is not in a folder under Roms. */
 const char *pp_roms_split(const char *root, const char *path, size_t *n, const char **rest);
 
-/* A path noted before a folder of ours was renamed (in Roms or States): made the one the file has now, when it is no
- * longer where it was. 1 when it changed. */
+/* Two paths to one file: a name in another case is the same file on FAT and exFAT, not on ext4. */
+int pp_same_file(const char *a, const char *b);
+
+/* A path noted before a folder of ours was renamed (in Roms or States), or before a state went into its core's folder
+ * (names_rename.h): made the one the file has now, when it is no longer where it was. 1 when it changed. */
 int pp_path_follow(const char *root, char *path, size_t len);
 
 #endif

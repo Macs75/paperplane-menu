@@ -72,7 +72,7 @@ menu_show_restart_retroarch = "false"
 pause_nonactive = "false"
 
 # ---- Folders: everything writable is on GAMES or tmpfs. The root is read-only. A game's saves and states go in
-# its system's own folders, Saves/<system> and States/<system>, which the menu's runtime file names at each launch;
+# its system's own folders, Saves/<system> and States/<system>/<core>, which the menu's runtime file names at each launch;
 # these two are for RetroArch's own menu with no game. Screenshots: one folder for every game, which the menu makes.
 libretro_directory = "/frontend/paperplane/cores"
 system_directory = "/mnt/games/Bios"

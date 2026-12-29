@@ -222,11 +222,21 @@ with 0.1.0 sends through Syncthing later: a game with a save under both names ge
 A folder with a libretro core's name in a system's folder is left out of the lists while it holds no game
 (`pp_core_folder()` in `src/core/listing.c`): ArkOS4Clone keeps saves in such folders.
 
+Some systems have more than one emulator (`g_rows` in `src/core/emulators.c`): Settings > General > Emulators lists
+them, the first is the default. A game starts in the one chosen there (`src/features/emu_pick.h`), or in the first that
+takes its type of file; a state resumes in the one that wrote it.
+
+In-game saves are in `Saves/<system>/`, one for all of a system's cores. States are in `States/<system>/<core>/`, by the
+core's own name, as no core loads another's. Up to 0.2.0 they were in `States/<system>/` itself, with one core for each
+system: `names_rename.c` moves those into that core's folder (`g_cores` names it, whatever the default is now), under the
+same conditions as the folders above. One that is there later, sent by a device with an older version, is found and
+moved too. A state that does not load stays beside the others as `<game>.state.auto.bak`.
+
 To add a system:
 
 1. Its core: a package in PaperPlane (`packages/libretro-*`), with its lock and licence texts, and its line in
-   `scripts/stage_packages.py` (`CORES`, `CORE_LIBRARY_NAME`). A core for non-commercial use only is also named in
-   `NONCOMMERCIAL_CORES` (`scripts/make_frontend.py`).
+   `scripts/stage_packages.py` (`CORES`, `CORE_LIBRARY_NAME`) and in `g_cores` (`src/core/emulators.c`). A core for
+   non-commercial use only is also named in `NONCOMMERCIAL_CORES` (`scripts/make_frontend.py`).
 2. Its place in the list and its row, and the other names its folder may have (`src/core/folders.c`).
 3. Its icon: a shape in `art/icons/icons.py`, which writes `src/features/icons_data.h`.
 4. Its ScreenScraper number in `src/scrape/ss_ident.c`; without one the Scraper leaves the system out.
@@ -245,10 +255,10 @@ out, and pictures, saves and states keep the file's name. The core's `hiscore.da
 
 A on a game returns `ACT_LAUNCH` with a `struct pp_launch_req` (the file, its system and its title); Y returns
 `ACT_LAUNCH_FRESH`, which starts the game without loading its saved state. `run_game()` in `src/core/main.c` finds the
-system's core (`src/core/systems.h` names it), writes the launch's RetroArch settings (the system folder, the save and
-state folders of the system, rotation, the sound output), stops the media helper, fades out and starts RetroArch with
-the core and the game. PSP games run in standalone PPSSPP when Settings > General > PSP emulator is Standalone
-(`src/features/psp_sa.c`); Ports run their own scripts (`src/features/ports.c`).
+core (named by the system's row or by `src/core/emulators.c`), writes the launch's RetroArch settings (the system
+folder, the save and state folders, rotation, the sound output), stops the media helper, fades out and starts RetroArch
+with the core and the game. PSP games run in standalone PPSSPP (`src/features/psp_sa.c`) unless Settings > General > Emulators
+says otherwise; Ports run their own scripts (`src/features/ports.c`).
 
 The menu keeps running during the game with its lists in memory and gives up only the display. Its loop in
 `run_game()` handles the Power button, the lid, sleep, the volume buttons and HDMI, and pauses the scraper and the

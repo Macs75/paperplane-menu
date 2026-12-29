@@ -6,13 +6,15 @@
  * The file: key=value lines, "version=1" first; then one entry per game, newest first, each starting with its game=
  * line: game=<the game's path, as launched>, system=<its system's key, systems.h>, state=<the auto state's path>
  * or none (hardcore, a core without states: the game starts fresh), frame=<the frame file's name in this folder> or
- * none, emulator=standalone for a state standalone PPSSPP wrote (psp_sa.h; no line: RetroArch's), states=no for a game
+ * none, emulator=<its word> for a state of another emulator than the one whose states were loose (emulators.h pp_loose_core),
+ * core_id=<that core's build, resume.h pp_resume_core_id> for the log when the state does not load, states=no for a game
  * whose core cannot save one, title=<the name the lists show> where that is not the file's (names.h, listing.h PP_EXT_SETS),
  * card=<the games card's key, gamescard.h> for a game on one (no line: the system card's), played_at=<the clock's
  * seconds at its exit>, and the note of the game's saves that goes with a state (save_note.h: state_file=, disc=,
  * save=). Written whole: a .tmp, synced, renamed.
  *
- * A path from before its folder was renamed is read as the one the file has now (folders.h pp_path_follow).
+ * A path from before its folder was renamed or its state moved is read as the one the file has now (folders.h
+ * pp_path_follow).
  *
  * A game is its path and its card: the same path on two cards is two games, each shown while its card's folders are the
  * ones in use. */
@@ -21,7 +23,9 @@
 
 #include <stddef.h>
 
+#include "emulators.h"
 #include "gamescard.h"
+#include "resume.h"
 #include "save_note.h"
 
 #define PP_RECENT_DIR  "PaperPlane/recent"
@@ -33,7 +37,8 @@ struct pp_recent_entry {
 	char system[32];
 	char state[4096]; /* "" for none */
 	char frame[40];   /* "" for none */
-	int standalone;   /* the state is standalone PPSSPP's (psp_sa.h): A resumes it there */
+	const struct pp_emulator *emu; /* what wrote the state: A resumes it there. NULL: the only one */
+	char core_id[PP_CORE_ID_LEN]; /* its build then; "" for none */
 	char title[256];  /* "" for the file's name */
 	pp_gc_key card;   /* the card it is on */
 	int no_states;    /* its core cannot save states: leaving it always loses what is not saved in the game */
@@ -56,6 +61,8 @@ int pp_recent_parse(struct pp_recent *l, const char *text, size_t len);
 int pp_recent_add(struct pp_recent *l, const struct pp_recent_entry *e, struct pp_recent_entry *out);
 /* Entry i out of the list. 0, or -1 when there is none. */
 int pp_recent_remove(struct pp_recent *l, int i);
+/* Two paths to one game: in another case it is the same file on FAT and exFAT, and another on ext4. */
+int pp_recent_same(const char *a, const char *b);
 /* The entry of that game, or -1. */
 int pp_recent_find(const struct pp_recent *l, const char *rom, pp_gc_key card);
 /* The frame file's name for a game: the FNV-1a hash of its path, on from its games card's key, in hex, ".screen". */

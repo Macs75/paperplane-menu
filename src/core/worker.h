@@ -84,6 +84,7 @@ struct pp_startup {
 	int resume;                         /* 1: launch resume_game now */
 	struct pp_resume resume_game;
 	const struct pp_system *resume_sys;
+	const struct pp_emulator *resume_emu; /* what wrote its state (emulators.h) */
 	int resume_state_kept;              /* a newer in-game save: the game starts fresh (has_state 0) and its state's
 	                                       file stays */
 };
@@ -111,8 +112,15 @@ void pp_worker_count_games(struct pp_dir *d);
 void pp_worker_art_in(void);
 /* The resumed game has ended (any thread, any number of times: the first counts): the worker goes on with its
  * start, reading the systems (scan 1) or not (scan 0: the menu powers off now), and removes the state it was
- * launched with (remove_state 1; 0 when a new one has been saved in its place). */
+ * launched with (remove_state 1; 0 when a new one has been saved in its place; PP_RESUME_KEEP when it did not load: it
+ * is set aside, saves_layout.h pp_state_keep). */
+#define PP_RESUME_KEEP 2
 void pp_worker_resume_over(int scan, int remove_state);
+/* PP_RESUME_STATE, which did not load, set aside as rom's, with the exit saves of emu; left where it is on an error. */
+void pp_worker_keep_resume_state(const char *root, const struct pp_system *sys, const struct pp_emulator *emu, const char *rom);
+/* The program that runs a game of sys in emu: the core, GAMES/PaperPlane/dev/cores first with pp_dev=1, or standalone
+ * PPSSPP's. 0, or -1 when it is not there. */
+int pp_emu_program(const struct pp_system *sys, const struct pp_emulator *emu, char *out, size_t len);
 /* The resume boot's screen picture (resume.h PP_RESUME_SCREEN), read on a thread of its own from the moment GAMES is
  * mounted and the marker is there (nice 19, idle I/O class), never waited for; dropped unless the marker is valid and
  * keeps a state (resume_check), so it is only ever drawn with its own marker. pp_resume_screen_state: 0 none, 1 still

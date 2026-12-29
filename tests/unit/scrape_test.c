@@ -304,7 +304,7 @@ void test_scrape_gamelist(void)
 }
 
 /* A stored zip (no compression) of the given members, built here: its bytes in out, its size returned. */
-static size_t make_zip(unsigned char *out, const char *const *names, const char *const *datas, int n)
+size_t make_zip(unsigned char *out, const char *const *names, const char *const *datas, int n)
 {
 	size_t o = 0, cd_start, offs[8];
 	for (int i = 0; i < n; i++) {

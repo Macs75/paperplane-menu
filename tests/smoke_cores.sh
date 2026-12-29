@@ -123,10 +123,15 @@ run_one fake08_libretro.so test.p8
 tar -xf /repo/out/system-files/ppsspp-system.tar -C $W/bios
 run_one ppsspp_libretro.so test.elf
 grep -E 'PPSSPP v?1\.|Module PPTEST|Using .* backend|Core system files' $W/log.txt | head -4
-# mGBA, the Super Game Boy core. A Game Boy file for it would need the boot logo bytes, which
+# mGBA, for GBA and Super Game Boy. A Game Boy file for it would need the boot logo bytes, which
 # this repository does not carry, so it runs the GBA test program: the core loads and runs.
 # The SGB model option is not exercised here.
 run_one mgba_libretro.so test.gba
+# The other cores Settings offers for GBA and SNES (src/core/emulators.c).
+run_one arq_gba_libretro.so test.gba
+run_one arq_gba_libretro.so zipped.zip
+run_one arq_snes_libretro.so test.sfc
+run_one mednafen_supafaust_libretro.so test.sfc
 # Mega-CD needs a BIOS from the user. Without one the core must not crash: it either refuses
 # (rc 1) or keeps running until stopped (124).
 timeout 6 $RA --config $W/cfg --appendconfig "$W/runtime|$W/append" -L "$CORES/picodrive_libretro.so" "$W/roms/test.cue" >$W/scd.log 2>&1

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* PaperPlane menu: the one-time rename of 0.1.0's folders (names_rename.h). */
+/* PaperPlane menu: the one-time moves of the systems' folders and of their states (names_rename.h). */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -182,6 +182,101 @@ static int merge(const char *from, const char *to, struct names *stay, int depth
 	return n;
 }
 
+/* ---- the states of the core each system had ---- */
+
+static int states_of(const char *root, const struct pp_system *sys, char *from, char *to)
+{
+	const char *core = pp_loose_core(sys->key);
+	snprintf(from, PATH_CAP, "%s/States/%s", root, sys->folder);
+	return core && snprintf(to, PATH_CAP, "%s/%s", from, pp_core_name(core)) < PATH_CAP;
+}
+
+static int is_kept(const char *name) { return ends_with(name, PP_STATE_KEPT) != 0; }
+
+/* The games with a state of one name both in l and in the folder to. */
+static void clashes(const struct names *l, const char *to, struct names *stay)
+{
+	char path[PATH_CAP + 260];
+	if (!is_dir(to)) return;
+	for (size_t i = 0; i < l->n; i++) {
+		const size_t stem = pp_state_stem(l->v[i]);
+		snprintf(path, sizeof path, "%s/%s", to, l->v[i]);
+		if (stem && !is_kept(l->v[i]) && there(path)) names_add(stay, l->v[i], stem);
+	}
+}
+
+/* A link's target is told from where the link is: its game stays. */
+static void links(const struct names *l, const char *from, struct names *stay)
+{
+	char path[PATH_CAP + 260];
+	struct stat st;
+	for (size_t i = 0; i < l->n; i++) {
+		const size_t stem = pp_state_stem(l->v[i]);
+		snprintf(path, sizeof path, "%s/%s", from, l->v[i]);
+		if (stem && lstat(path, &st) == 0 && S_ISLNK(st.st_mode)) names_add(stay, l->v[i], stem);
+	}
+}
+
+static int is_game(const struct names *l, const char *name, size_t len)
+{
+	for (size_t i = 0; i < l->n; i++)
+		if (strlen(l->v[i]) == len && !strncasecmp(l->v[i], name, len)) return 1;
+	return 0;
+}
+
+static void sync_dir(const char *path)
+{
+	const int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0) return;
+	fsync(fd);
+	close(fd);
+}
+
+/* The states loose in sys's folder go to the core's in it; without act, only whether there are any. A game with one of
+ * them there already stays whole where it is. */
+static int loose(const char *root, const struct pp_system *sys, int act)
+{
+	char from[PATH_CAP], to[PATH_CAP], a[PATH_CAP + 260], b[PATH_CAP + 260];
+	struct names l, stay = { 0 };
+	int n = 0, left = 0;
+	if (!states_of(root, sys, from, to) || !is_dir(from) || (there(to) && !is_dir(to))) return 0;
+	names_read(from, &l);
+	clashes(&l, to, &stay);
+	links(&l, from, &stay);
+	for (size_t i = 0; i < l.n && !(n && !act); i++) {
+		const size_t stem = pp_state_stem(l.v[i]);
+		snprintf(a, sizeof a, "%s/%s", from, l.v[i]);
+		snprintf(b, sizeof b, "%s/%s", to, l.v[i]);
+		if (!stem || is_dir(a)) continue;
+		if (is_game(&stay, l.v[i], stem) || there(b)) {
+			left++;
+			continue;
+		}
+		if (!n++ && act && !is_dir(to)) {
+			step();
+			if (mkdir(to, 0755) != 0) {
+				pp_log("mkdir %s: %s", to, strerror(errno));
+				g.failed++;
+				break;
+			}
+			pp_resume_sync_games(from); /* the folder is on the card before a state is in it alone */
+		}
+		if (act) move(a, b);
+	}
+	names_free(&l);
+	names_free(&stay);
+	if (!act || !n) return n;
+	/* The new names reach the card before the old ones leave it. */
+	sync_dir(to);
+	sync_dir(from);
+	g.moved++;
+	if (left) {
+		g.left++;
+		pp_log("%s: %d states stay beside %s", from, left, to);
+	}
+	return n;
+}
+
 /* ---- the folders ---- */
 
 /* RetroArch's settings for one folder of games are files with the folder's name. */
@@ -209,7 +304,7 @@ static int one(const char *root, const char *parent, const char *name, const str
 	char from[PATH_CAP], cut[PATH_CAP + 20], to[PATH_CAP], to_marker[PATH_CAP + 40];
 	snprintf(from, sizeof from, "%s/%s", parent, name);
 	snprintf(to, sizeof to, "%s/%s", parent, sys->folder);
-	const int roms = !strcasecmp(strrchr(parent, '/'), "/Roms"), saves = !strcasecmp(strrchr(parent, '/'), "/Saves");
+	const int roms = !strcasecmp(strrchr(parent, '/'), "/Roms"), saves = !strcasecmp(strrchr(parent, '/'), "/Saves"), states = !roms && !saves;
 	if (!strcasecmp(name, sys->folder)) {
 		if (!act) return 1;
 		snprintf(cut, sizeof cut, "%s/%s" PP_RENAME_CUT, parent, sys->folder);
@@ -224,9 +319,14 @@ static int one(const char *root, const char *parent, const char *name, const str
 	struct names l;
 	names_read(from, &l);
 	for (size_t i = 0; saves && i < l.n; i++) mixed |= theirs(&l, l.v[i]);
+	/* A state whose place is taken in the core's folder stays here: one place more would only hide it. */
+	char own[PATH_CAP], core[PATH_CAP];
+	const int cores = states && states_of(root, sys, own, core);
+	if (cores) clashes(&l, core, &stay);
 	int n = (!both && !mixed) || !l.n || merge(from, to, &stay, 0, saves, 0);
-	names_free(&l);
 	names_free(&stay);
+	if (act && cores) clashes(&l, core, &stay);
+	names_free(&l);
 	if (!act) return n;
 	if (n && roms) retroarch_files(root, sys);
 	if (n && mixed && !both) both = mkdir(to, 0755) == 0;
@@ -376,6 +476,13 @@ int pp_rename_our_card(void)
 	return access(path, F_OK) == 0;
 }
 
+static int all_loose(const char *root, int act)
+{
+	int n = 0;
+	for (int s = 0; s < pp_system_count && !(n && !act); s++) n += loose(root, &pp_systems[s], act);
+	return n;
+}
+
 static int go(const char *root, int act)
 {
 	static const char *const tops[] = { "States", "Saves", "Roms" };
@@ -401,6 +508,7 @@ static int go(const char *root, int act)
 		}
 		names_free(&l);
 		if (act) pp_resume_sync_games(parent);
+		if (!t && !(n && !act)) n += all_loose(root, act);
 	}
 	return n;
 }
@@ -436,8 +544,9 @@ int pp_rename_due(const char *root, const struct pp_roms *roms)
 	for (int i = 0; card && i < pp_system_count; i++)
 		if (!pp_folder_moved(&pp_systems[i])) old &= ~(1u << i);
 	snprintf(path, sizeof path, "%s/" PP_RENAME_DONE, root);
-	if (!old && (card || access(path, F_OK) == 0)) return 0;
+	const int names = old || (!card && access(path, F_OK) != 0);
 	if (trial_start() || pp_netapp_read(PP_NET_SYNCTHING) || !pp_rename_our_card()) return 0;
+	if (!names) return all_loose(root, 0) > 0;
 	if (go(root, 0)) return 1;
 	if (!card && access(path, F_OK) != 0) note_done(root);
 	return 0;

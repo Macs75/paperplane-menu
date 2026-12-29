@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Standalone PPSSPP (src/features/psp_sa.h) on the host builds: Settings > PSP emulator (shown only with the program,
+"""Standalone PPSSPP (src/features/psp_sa.h) on the host builds: Settings > Emulators (PSP only with the program,
 after "Recent games", Standalone by default and for a settings file without the line, kept in settings.txt), a PSP game's launch with each value (RetroArch with
 PPSSPP's core, or the launcher frontend/shared/overlay/frontend/paperplane/run-ppsspp.sh with a stand-in PPSSPPSDL),
 what the launcher writes once and passes on, the quit, the menu's stops (Power held) and the launcher's watchdog; on the
@@ -184,13 +184,17 @@ class Psp(Base):
 
 
 class TestPspEmulatorRow(Psp):
+    def page(self, stdout):
+        """The rows of the Emulators page, as the host build logs them when Settings opens."""
+        return re.search(r" host settings_rows \S*,page-emulators,(\S*)\n", stdout).group(1).split(",")
+
     def test_hidden_without_the_program(self):
-        """An image without the program: no row, and a new card's PSP games (Standalone by default) run in RetroArch;
+        """An image without the program: PSP is not on the page, and a new card's PSP games (Standalone by default) run in RetroArch;
         the setting's word is kept for an image with it."""
         none = {"PP_PSP_DIR": os.path.join(self.tmp, "none")}
         r = self.go("wait\nwaitall\npress START\nquit\n", env=none)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        self.assertNotIn("psp-emulator", self.rows(r.stdout))
+        self.assertNotIn("emulator-psp", self.page(r.stdout))
         r = self.go(LAUNCH, env=none)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("game_launch system=PSP core=%s/ppsspp_libretro.so rom=%s" % (self.cores, self.rom), r.stdout)
@@ -201,8 +205,9 @@ class TestPspEmulatorRow(Psp):
         r = self.go("wait\nwaitall\npress START\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         rows = self.rows(r.stdout)
-        self.assertEqual(rows[rows.index("game-switcher") + 1:rows.index("game-switcher") + 4], ["focus", "psp-emulator", "diag-logs"])
-        downs = "press DOWN\n" * rows.index("psp-emulator")
+        self.assertEqual(rows[rows.index("game-switcher") + 1:rows.index("game-switcher") + 4], ["focus", "emulators", "diag-logs"])
+        self.assertEqual(self.page(r.stdout), ["emulator-gba", "emulator-snes", "emulator-psp"])
+        downs = "press DOWN\n" * rows.index("emulators") + "press A\npress UP\n"
         r = self.go("wait\nwaitall\npress START\n" + downs + "snap psp-row\npress RIGHT\nwaitlog settings_saved\n"
                     "snap psp-row-retroarch\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -218,15 +223,15 @@ class TestPspEmulatorRow(Psp):
 
 class TestPspLaunch(Psp):
     def test_standalone_by_default_and_for_a_settings_file_without_the_line(self):
-        """A new card (no settings file): Standalone, written so at the first save. A settings file without a
-        psp_emulator line: Standalone too, and written so."""
+        """A new card (no settings file): Standalone, and no line in the file until one is chosen. A
+        settings file without a psp_emulator line: the same."""
         r = self.go(LAUNCH)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIn("game_launch system=PSP emulator=standalone rom=%s\n" % self.rom, r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "ra-args")))
         r = self.go("wait\nwaitall\npress VOLUP\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        self.assertIn("psp_emulator=standalone\n", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
+        self.assertNotIn("psp_emulator", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
         self.settings("volume=10\nbrightness=5\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\n")
         os.remove(os.path.join(self.out, "args"))
         r = self.go(LAUNCH)
@@ -235,7 +240,7 @@ class TestPspLaunch(Psp):
         self.assertFalse(os.path.exists(os.path.join(self.run_dir, "ra-args")))
         r = self.go("wait\nwaitall\npress VOLUP\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        self.assertIn("psp_emulator=standalone\n", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
+        self.assertNotIn("psp_emulator", read(os.path.join(self.games, "PaperPlane", "settings.txt")))
 
     def test_standalone_runs_the_game_at_once_and_comes_back(self):
         """The launcher in its own group with the game: PPSSPP with the game, leaving it ends PPSSPP; the memory stick
@@ -453,7 +458,7 @@ class TestPspSaves(Psp):
 
     def card(self, standalone, state=True):
         """recent.txt with the game, its state by the emulator named, and a frame."""
-        st = self.auto if standalone else os.path.join(self.games, "States", "psp", "Game.state.auto")
+        st = self.auto if standalone else os.path.join(self.games, "States", "psp", "PPSSPP", "Game.state.auto")
         if state:
             write(st, "a state")
         write_bytes(os.path.join(self.games, "PaperPlane", "recent", "f.screen"), ppsc(16, 12))
@@ -603,6 +608,15 @@ class TestPspSaves(Psp):
         self.assertRegex(r.stdout, r"game_launch system=PSP emulator=standalone ")
         self.assertEqual(self.penv().get("PP_RESUME_LOAD"), self.auto)
 
+    def test_a_standalone_exit_save_not_in_recent_games_resumes_there(self):
+        """Its entry taken off Recent games, and the setting at RetroArch, which has no exit save of the game."""
+        write(self.auto, "a state")
+        self.retroarch()
+        r = self.go(LAUNCH)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("list_resume system=PSP emulator=standalone", r.stdout)
+        self.assertEqual(self.penv().get("PP_RESUME_LOAD"), self.auto)
+
     def test_recent_games_a_without_a_state_leaves_it_to_ppsspp(self):
         """A on Recent games with no exit save there: PPSSPP's own start (its newest numbered state), as the list's A."""
         self.card(standalone=True, state=False)
@@ -630,7 +644,7 @@ class TestPspSaves(Psp):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertRegex(r.stdout, r" game_exit rc=75 ")
         self.assertNotIn("host banner", r.stdout)
-        self.assertRegex(r.stdout, r"list_resume_failed system=PSP\n(.*\n)*.*game_launch system=PSP emulator=standalone")
+        self.assertRegex(r.stdout, r"list_resume_failed system=PSP .*\n(.*\n)*.*game_launch system=PSP emulator=standalone")
         self.assertNotIn("PP_RESUME_LOAD", self.penv())  # the second start: from its beginning
         self.assertEqual(self.penv().get("PP_FRESH_START"), "1")
 
@@ -643,7 +657,7 @@ class TestPspSaves(Psp):
         self.assertRegex(r.stdout, r" game_exit rc=75 ")
         self.assertNotIn("host banner", r.stdout)
         # Fresh: no load, the setting's emulator (RetroArch).
-        self.assertRegex(r.stdout, r"switcher_load_failed system=PSP\n(.*\n)*.*game_launch system=PSP core=")
+        self.assertRegex(r.stdout, r"switcher_load_failed system=PSP .*\n(.*\n)*.*game_launch system=PSP core=")
 
 
 class TestPspHotkeys(Psp):

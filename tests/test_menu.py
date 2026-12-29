@@ -9,6 +9,7 @@ import colorsys
 import concurrent.futures
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -175,7 +177,7 @@ resume_quit() {
 # folder (FAKE_SWITCHER_RESULT=ok, the default) and, with FAKE_SWITCHER_FRAME, that frame file at the path; or that
 # result as it is (fresh and unsupported with the frame too; none, failed why=x), in the result file, the log and
 # ra-switcher. The state folder as RetroArch takes it: savestate_directory from the last --appendconfig file that names
-# a folder there (the menu's runtime file: States/<system>), else GAMES/States.
+# a folder there (the menu's runtime file: States/<system>/<core>), else GAMES/States.
 for a; do game=$a; done
 sdir="$PAPERPLANE_GAMES/States"; prev=
 for a; do
@@ -257,6 +259,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from systems_list import chip_cores, chip_systems, folder_of  # noqa: E402  the rk3326's list of systems (src/core/systems.h)
 
 CORES = chip_cores("rk3326")  # stand-in core files, one per core of the chip's systems
+GBA_STATES = "States", "gba", "mGBA"  # of the emulator GBA games start in without a setting
 # One folder per system of the chip's list, in its order, with an extension each accepts (src/core/systems.c).
 EXT = {"GBA": "gba", "GBC": "gbc", "GB": "gb", "SGB": "gb", "NES": "nes", "SNES": "sfc", "N64": "z64", "MD": "md",
        "SMS": "sms", "GG": "gg", "SG1000": "sg", "SEGACD": "cue", "32X": "32x", "DC": "chd", "PS": "chd", "PSP": "iso",
@@ -498,7 +501,7 @@ class TestLaunch(Base):
         with open(os.path.join(self.run_dir, "ra-args")) as fh:
             args = fh.read().split("\n")
         self.assertEqual(args[:3], ["--verbose", "--config", "/cfg/retroarch.cfg"])
-        self.assertIn(os.path.join(self.cores, "gpsp_libretro.so"), args)
+        self.assertIn(os.path.join(self.cores, "mgba_libretro.so"), args)
         self.assertIn(os.path.join(self.games, "Roms", "gba", "Metroid.gba"), args)
         with open(os.path.join(self.run_dir, "ra-env")) as fh:
             env = fh.read()
@@ -638,7 +641,7 @@ class TestKeys(Base):
         with open(os.path.join(self.games, "PaperPlane", "settings.txt")) as fh:
             self.assertEqual(fh.read(), "volume=0\nbrightness=3\nscreen_off_s=300\nsleep_after_s=60\nsleep_poweroff_s=900\n"
                                         "power_button=off\nclock=24\ntime_zone=Etc/UTC\ngame_video=on\ngame_video_audio=on\ntheme=hangar-list\nbackground=theme\naccent=theme\n"
-                                        "font=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n")
+                                        "font=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n")
 
     def test_brightness_never_zero(self):
         touch(os.path.join(self.games, "Roms", "gba", "G.gba"))
@@ -771,7 +774,7 @@ class TestSystemsSettingsAndPower(Base):
         with open(os.path.join(self.games, "PaperPlane", "settings.txt")) as fh:
             self.assertEqual(fh.read(), "volume=13\nbrightness=8\nscreen_off_s=120\nsleep_after_s=0\n"
                                         "sleep_poweroff_s=28800\npower_button=ask\nclock=12\ntime_zone=Asia/Kolkata\ngame_video=on\ngame_video_audio=on\ntheme=hangar-list\nbackground=theme\naccent=theme\n"
-                                        "font=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=60\nscreensaver_sound=1\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n")
+                                        "font=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=60\nscreensaver_sound=1\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n")
         self.keep("s0", "53-settings-defaults")
         self.keep("s1", "54-settings-changed")
         self.assertNotEqual(self.pixels("s0"), self.pixels("s1"))
@@ -1162,10 +1165,10 @@ class TestSystemsSettingsAndPower(Base):
         self.assertIn(f'system_directory = "{self.games}/Bios/SGB"', cfg)
         self.assertIn(f'core_options_path = "{opts}"', cfg)
         # Saves and states in the system's own folders (saves_layout.h), made at the launch.
-        self.assertIn(f'savefile_directory = "{self.games}/Saves/sgb"\nsavestate_directory = "{self.games}/States/sgb"\n',
+        self.assertIn(f'savefile_directory = "{self.games}/Saves/sgb"\nsavestate_directory = "{self.games}/States/sgb/mGBA"\n',
                       cfg)
         self.assertTrue(os.path.isdir(os.path.join(self.games, "Saves", "sgb")))
-        self.assertTrue(os.path.isdir(os.path.join(self.games, "States", "sgb")))
+        self.assertTrue(os.path.isdir(os.path.join(self.games, "States", "sgb", "mGBA")))
         with open(opts) as fh:
             self.assertEqual(fh.read(), 'mgba_gb_model = "Super Game Boy"\nmgba_sgb_borders = "ON"\n')
         with open(os.path.join(self.run_dir, "ra-args")) as fh:
@@ -1177,7 +1180,7 @@ class TestSystemsSettingsAndPower(Base):
         with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
             cfg = fh.read()
         self.assertIn(f'system_directory = "{self.games}/Bios"\n', cfg)  # GBA: no Bios/GBA folder
-        self.assertIn(f'savefile_directory = "{self.games}/Saves/gba"\nsavestate_directory = "{self.games}/States/gba"\n',
+        self.assertIn(f'savefile_directory = "{self.games}/Saves/gba"\nsavestate_directory = "{self.games}/States/gba/mGBA"\n',
                       cfg)
         self.assertNotIn("core_options_path", cfg)
         self.assertNotIn("video_font_enable", cfg)  # a game keeps retroarch.cfg's: no notifications
@@ -1310,8 +1313,8 @@ class TestSystemsSettingsAndPower(Base):
                 cfg = fh.read()
             self.assertIn('system_directory = "/frontend/paperplane/system"\n', cfg)
             self.assertIn(f'core_options_path = "{opts}"', cfg)
-            # PSP's saves at Saves itself, PPSSPP's memory stick root (Saves/PSP/SAVEDATA); its states in States/psp.
-            self.assertIn(f'savefile_directory = "{self.games}/Saves"\nsavestate_directory = "{self.games}/States/psp"\n',
+            # PSP's saves at Saves itself, PPSSPP's memory stick root (Saves/PSP/SAVEDATA).
+            self.assertIn(f'savefile_directory = "{self.games}/Saves"\nsavestate_directory = "{self.games}/States/psp/PPSSPP"\n',
                           cfg)
             self.assertFalse(os.path.exists(os.path.join(self.games, "Saves", "PSP", "PSP")))
             self.assertNotIn("audio_driver", cfg)
@@ -1393,7 +1396,7 @@ class TestSystemsSettingsAndPower(Base):
         # A core that is only on the root still comes from the root.
         r = self.menu.go("waitall\npress A\nwait\npress A\nquit\n", env={"pp_dev": "1"})
         with open(os.path.join(self.run_dir, "ra-args")) as fh:
-            self.assertIn(os.path.join(self.cores, "gpsp_libretro.so"), fh.read())
+            self.assertIn(os.path.join(self.cores, "mgba_libretro.so"), fh.read())
         # Without the word, the dev folder is not used.
         r = self.menu.go("waitall\npress DOWN\npress A\nwait\npress A\nquit\n")
         self.assertIn("game_no_core system=NES", r.stdout)
@@ -2492,7 +2495,7 @@ class TestScreensaver(Base):
         """A on the screensaver as A on the game in its list (main.c list_launch): its exit save resumed (list_resume),
         the key's confirm sound on the device kept open, and the key as the launch's (first_key, since_key_ms)."""
         self.clip("Golden Sun")
-        state = os.path.join(self.games, "States", "gba", "Golden Sun.state.auto")
+        state = os.path.join(self.games, *GBA_STATES, "Golden Sun.state.auto")
         touch(state, b"state")
         settings_file(self.games, "screensaver_s=5\nscreen_off_s=0\n")
         r = self.go("waitall\nwaitlog uisound_open\nidle 5\nwaitlog screensaver_start\nwaitclip\npress A\nwaitlog game_exit\n"
@@ -2504,7 +2507,7 @@ class TestScreensaver(Base):
             args = fh.read().splitlines()
         self.assertIn(os.path.join(self.gba, "Golden Sun.gba"), args)
         self.assertIn("load " + state, args)
-        self.assertIn("list_resume system=GBA emulator=retroarch", out)
+        self.assertIn("list_resume system=GBA emulator=mgba", out)
         self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), state)
         sounds = re.findall(r" uisound_fake op=sound .*name=(\S+)", out)
         self.assertEqual(sounds, ["confirm"], out)
@@ -2856,7 +2859,7 @@ class TestIconsGridAndAccents(Base):
         self.assertEqual(self.cell_px("grid", 0), amber)
         self.assertNotEqual(self.pixels("list"), self.pixels("grid"))
         with open(os.path.join(self.games, "PaperPlane", "settings.txt")) as fh:
-            self.assertTrue(fh.read().endswith("theme=hangar-grid\nbackground=theme\naccent=amber\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"))
+            self.assertTrue(fh.read().endswith("theme=hangar-grid\nbackground=theme\naccent=amber\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"))
         self.keep("set", "87-settings-view-accent-changed")
         # And back to the list: choosing a theme puts Accent colour back to Theme, so the list as at the start, in
         # Hangar's green.
@@ -2895,7 +2898,7 @@ class TestIconsGridAndAccents(Base):
         self.assertIn(" text_size step=2 settings_smaller=0", r.stdout)
         self.assertNotEqual(self.px("list", 360, 56), BAR)  # step 1: the list from 52
         self.assertEqual(self.px("large", 360, 56), BAR)    # step 2: the title bar to 64
-        self.assertTrue(saved().endswith("accent=theme\nfont=theme\ntext_size=large\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
+        self.assertTrue(saved().endswith("accent=theme\nfont=theme\ntext_size=large\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
         self.keep("set", "88-settings-text-size")
         self.keep("large", "89-list-large")
         # The next start: its first frame step 1's, then Large once the settings are in.
@@ -2907,7 +2910,7 @@ class TestIconsGridAndAccents(Base):
         r = self.menu.go("waitall\npress START\npress R1\n" + "press DOWN\n" * 4 + "press LEFT\npress B\nsnap normal\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertEqual(self.pixels("normal"), self.pixels("list"))
-        self.assertTrue(saved().endswith("accent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
+        self.assertTrue(saved().endswith("accent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
         # A device whose base step is 2: Normal draws step 2 (settings.txt keeps normal), its first frame step 1's.
         settings_file(self.games, "volume=5\n")
         facts = os.path.join(self.menu.run, "device-facts")
@@ -2919,7 +2922,7 @@ class TestIconsGridAndAccents(Base):
         self.assertIn("text_size=normal", r.stdout)  # settings_loaded
         self.assertIn(" text_size step=2 ", r.stdout)
         self.assertEqual(self.px("dev", 360, 56), BAR)
-        self.assertTrue(saved().endswith("text_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
+        self.assertTrue(saved().endswith("text_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\nlanguage=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n"), saved())
 
     def test_about_page(self):
         """Settings > About: the last row; A opens the page (its Memory read then),
@@ -3333,7 +3336,7 @@ class TestRetroArchSettings(Base):
         # Exactly the arguments of a launch without saved settings: nothing more is read.
         self.assertEqual(a[:9], ["--verbose", "--config", "/cfg/retroarch.cfg", "--appendconfig",
                                  os.path.join(self.run_dir, "retroarch-runtime.cfg") + "|" + user, "-L",
-                                 os.path.join(self.cores, "gpsp_libretro.so"),
+                                 os.path.join(self.cores, "mgba_libretro.so"),
                                  os.path.join(self.games, "Roms", "gba", "G.gba"), ""])
         with open(os.path.join(self.run_dir, "ra-env")) as fh:
             env = fh.read()
@@ -3592,7 +3595,7 @@ class TestResume(Base):
         st = os.stat(rom)
         self.assertEqual((k["version"], k["system"], k["rom"], k["rom_size"], k["rom_mtime"]),
                          ("1", "GBA", rom, str(st.st_size), str(int(st.st_mtime))))
-        self.assertEqual((k["core"], k["core_size"]), (os.path.join(self.cores, "gpsp_libretro.so"), "0"))
+        self.assertEqual((k["core"], k["core_size"]), (os.path.join(self.cores, "mgba_libretro.so"), "0"))
         self.assertTrue(k["core_id"].startswith("mtime:"))  # the stand-in core is no ELF file
         self.assertEqual((k["state"], k["state_size"], k["why"]), ("game.state", "14", "hold"))
         self.assertEqual(os.path.getsize(self.state), 14)
@@ -3619,7 +3622,7 @@ class TestResume(Base):
         self.assertIn("resume_found system=GBA state=game.state state_size=14 why=hold", out)
         self.assertIn("load " + self.state, self.ra_args())
         self.assertIn("PP_RESUME_LOAD=" + self.state, self.ra_env())
-        self.assertRegex(out, r"game_launch system=GBA core=\S+gpsp_libretro.so rom=.+ resume=1\n")  # nothing more: no test boot
+        self.assertRegex(out, r"game_launch system=GBA core=\S+mgba_libretro.so rom=.+ resume=1\n")  # nothing more: no test boot
         self.assertNotIn("PP_RESUME_TESTLOG", self.ra_env())
         self.assertNotIn("PP_FADE_IN_MS", self.ra_env())  # the Resuming screen goes on into the game: no fade-in
         self.assertNotIn("resume_screen", out)
@@ -3765,7 +3768,7 @@ class TestResume(Base):
 
     def test_every_change_falls_back_to_the_menu_silently(self):
         rom = os.path.join(self.games, "Roms", "gba", self.ROM)
-        core = os.path.join(self.cores, "gpsp_libretro.so")
+        core = os.path.join(self.cores, "mgba_libretro.so")
         cases = [("game", lambda: touch(rom, b"other rom bytes!")),
                  ("game", lambda: os.remove(rom)),
                  ("core", lambda: touch(core, b"a new build of the core")),
@@ -3796,6 +3799,12 @@ class TestResume(Base):
         self.assertIn("systems_ready", out)
         self.assertFalse(os.path.exists(self.state))
         self.assertFalse(os.path.exists(self.marker))
+        self.assertIn("state_kept system=GBA result=kept", out)
+        states = os.path.join(self.menu.games, *GBA_STATES)
+        [kept] = os.listdir(states)
+        self.assertTrue(kept.endswith(".state.auto.bak"))
+        with open(os.path.join(states, kept)) as fh:
+            self.assertEqual(fh.read(), "a resume state")
 
     @linux(LINUX_PROC)
     def test_a_crash_in_the_resumed_game_is_not_resumed_again(self):
@@ -4022,13 +4031,14 @@ class TestFolderNames(Base):
         self.assertNotIn("names_rename", out)
         self.assertEqual(sorted(d for d in os.listdir(os.path.join(self.games, "Roms")) if d in ("PS", "psx")), ["PS"])
         self.assertEqual(self.system_folder(), os.path.join(self.games, "Bios", "PS"))
-        self.assertTrue(os.path.exists(os.path.join(self.games, "States", "psx", "Game.state.auto")), "none before: our own name")
-        os.rename(os.path.join(self.games, "States", "psx"), os.path.join(self.games, "States", "PS"))
+        self.assertTrue(os.path.exists(os.path.join(self.games, "States", "psx", "PCSX-ReARMed", "Game.state.auto")), "none before: our own name")
+        os.rename(os.path.join(self.games, "States", "psx", "PCSX-ReARMed"), os.path.join(self.games, "States", "PS"))
+        os.rmdir(os.path.join(self.games, "States", "psx"))
         text = os.path.join(self.games, "PaperPlane", "recent", "recent.txt")
         with open(text) as fh:
             before = fh.read()
         with open(text, "w") as fh:
-            fh.write(before.replace("/States/psx/", "/States/PS/"))
+            fh.write(before.replace("/States/psx/PCSX-ReARMed/", "/States/PS/"))
         touch(words, b"root=/dev/mmcblk0p4\n")
         out = self.go("waitlog names_rename\nwaitall\nwait\nwaitworker\npress DOWN\npress A\nwait\npress A\nwaitlog menu_back\nwaitworker\nquit\n",
                       PP_CMDLINE=words)
@@ -4044,6 +4054,8 @@ class TestFolderNames(Base):
             text = fh.read()
         self.assertEqual(text.count("game="), 1, "one game, not two")
         self.assertIn("/Roms/psx/Game.cue\n", text)
+        self.assertIn("/States/psx/PCSX-ReARMed/Game.state.auto\n", text)
+        self.assertEqual(os.listdir(os.path.join(self.games, "States", "psx")), ["PCSX-ReARMed"])
         out = self.go(self.HOME + "quit\n", PP_CMDLINE=words)
         self.assertNotIn("names_rename", out)
 
@@ -4148,7 +4160,7 @@ class TestGamesCard(Base):
         self.assertEqual(self.record()["result"], "used")
         self.assertRegex(out, r" folder_read items=2 [^\n]*/arcade")
         self.assertIn(f"game_launch system=ARCADE core={os.path.join(self.cores, 'fbneo_libretro.so')} rom={rom}\n", out)
-        self.assertTrue(os.path.exists(os.path.join(self.card, "States", "arcade", "zz.state.auto")))
+        self.assertTrue(os.path.exists(os.path.join(self.card, "States", "arcade", "FinalBurn Neo", "zz.state.auto")))
         with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
             self.assertIn(f'savefile_directory = "{self.games}/Saves/arcade"\n', fh.read())  # its scores too: fbneo/zz.hi
         self.assertTrue(os.path.samefile(os.path.join(self.games, "Saves", "arcade"), os.path.join(self.card, "Saves", "arcade")))
@@ -4336,7 +4348,7 @@ class CardSlot:
 
     def states(self):
         """Where the game's exit state is: the cards' names, "system" for GAMES."""
-        name = os.path.join("States", "gba", self.GAME.replace(".gba", ".state.auto"))
+        name = os.path.join(*GBA_STATES, self.GAME.replace(".gba", ".state.auto"))
         out = []
         for place, base in [("A", self.place(self.A)), ("B", self.place(self.B)), ("system", self.games)]:
             aside = name.replace("States", "States.system", 1)
@@ -4819,7 +4831,7 @@ class TestCardQuestion(CardSlot, Base):
     def test_a_card_that_cannot_be_written_stays_off(self):
         self.empty(self.A, "holiday.jpg")
         to = self.row(self.A)
-        out = self.go(to + "snap off\npress RIGHT\n" + self.SETTLED + "press DOWN\npress UP\nsnap still\n", self.A, PP_FAKE_GAMESCARD_RO="1")
+        out = self.go(to + "press DOWN\npress UP\nsnap off\npress RIGHT\n" + self.SETTLED + "press DOWN\npress UP\nsnap still\n", self.A, PP_FAKE_GAMESCARD_RO="1")
         self.assertIn("host banner 2nd SD card is read-only", out)
         self.assertEqual(self.pixels("off"), self.pixels("still"))
         self.assertTrue(self.on_the_system_card())
@@ -4871,7 +4883,7 @@ class SwitcherBase(Base):
         touch(self.rom, b"rom bytes")
         self.recent = os.path.join(self.games, "PaperPlane", "recent")
         self.list = os.path.join(self.recent, "recent.txt")
-        self.state = os.path.join(self.games, "States", "gba", "Metroid (USA).state.auto")
+        self.state = os.path.join(self.games, *GBA_STATES, "Metroid (USA).state.auto")
         self.frame = os.path.join(self.tmp, "frame.screen")
         touch(self.frame, ppsc(16, 12))
 
@@ -4921,7 +4933,8 @@ class SwitcherBase(Base):
                 touch(os.path.join(self.recent, name), frame)
             if state:
                 touch(state, b"a state")
-            text += f"game={path}\nsystem=GBA\nstate={state or 'none'}\nframe={name}\nplayed_at={1794571200 - i}\n"
+            emulator = "emulator=mgba\n" if state and os.path.join(*GBA_STATES) in state else ""
+            text += f"game={path}\nsystem=GBA\nstate={state or 'none'}\nframe={name}\n{emulator}played_at={1794571200 - i}\n"
         touch(self.list, text.encode())
 
     def fb(self, name):
@@ -4932,7 +4945,7 @@ class SwitcherBase(Base):
         """Two games, the first with a frame shown at 640x480 (written again before each run: a game's exit replaces
         it)."""
         self.card((self.ROM, self.state, ppsc(16, 12, shown=(640, 480))),
-                  ("Next.gba", os.path.join(self.games, "States", "gba", "Next.state.auto"), ppsc(16, 12, colour=0xF800)))
+                  ("Next.gba", os.path.join(self.games, *GBA_STATES, "Next.state.auto"), ppsc(16, 12, colour=0xF800)))
 
 
 def set_save(path, data, later=0):
@@ -5052,6 +5065,302 @@ class TestNewerSave(SwitcherBase):
         self.assert_resumed(self.play(env={"FAKE_RA_SAVE_TO": ""}))
 
 
+class TestEmulators(SwitcherBase):
+    """GBA and SNES games in the core Settings names (src/core/emulators.h). A state stays with the core that wrote it: no
+    other core loads it or writes over it, whatever the setting."""
+    PLAY = "waitall\npress A\nwait\npress A\nwaitlog menu_back\n"
+    FRESH = "waitall\npress A\nwait\npress Y\nwaitlog menu_back\n"
+    RECENT = "waitall\nwait\npress F\nwaitswitcher\n"
+    HOLD = "waitall\npress A\nwait\npress Y\ningame down POWER\nsleep 2000\n"
+    CORE = {"gpsp": "gpsp_libretro.so", "mgba": "mgba_libretro.so", "arqgba": "arq_gba_libretro.so"}
+    FOLDER = {"gpsp": "gpSP", "mgba": "mGBA", "arqgba": "arqGBA"}
+
+    def setUp(self):
+        super().setUp()
+        self.state = self.state_of("gpsp")
+        self.loose = os.path.join(self.games, "States", "gba", "Metroid (USA).state.auto")
+
+    def state_of(self, core):
+        return os.path.join(self.games, "States", "gba", self.FOLDER[core], "Metroid (USA).state.auto")
+
+    def choose(self, core):
+        settings_file(self.games, f"gba_emulator={core}\n")
+
+    def play(self, script=PLAY, env=None):
+        e = {"FAKE_SWITCHER_FRAME": self.frame}
+        e.update(env or {})
+        return self.go(script + "quit\n", env=e)
+
+    def assert_ran(self, core, loaded=None):
+        args = self.ra_args().splitlines()
+        self.assertEqual(args[args.index("-L") + 1], os.path.join(self.cores, self.CORE[core]))
+        self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), loaded)
+
+    def text(self, path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def page(self, keys, env=None):
+        """Settings > General > Emulators (GBA, SNES and, with standalone PPSSPP, PSP), then keys."""
+        rows = settings_rows(self.play("waitall\npress START\nwaitlog host settings_rows\n", env=env))
+        down = "press DOWN\n" * (rows.index("emulators") - 1 - rows.index("tab-general"))
+        return self.play("waitall\npress START\nwaitlog host settings_rows\n" + down + "press A\n" + keys, env=env)
+
+    def saved(self):
+        try:
+            with open(os.path.join(self.games, "PaperPlane", "settings.txt")) as fh:
+                return [line for line in fh.read().splitlines() if "_emulator=" in line]
+        except FileNotFoundError:
+            return []
+
+    def pixels(self, name):
+        with open(os.path.join(self.frames, name + ".fb"), "rb") as fh:
+            return fh.read()
+
+    def test_the_page_changes_a_systems_emulator(self):
+        """A opens its list and takes one; Left and Right change it in place; the next game starts in it."""
+        self.page("press A\npress DOWN\npress A\npress DOWN\npress LEFT\nwaitlog settings_saved\n")
+        self.assertEqual(self.saved(), ["gba_emulator=gpsp", "snes_emulator=arqsnes"])
+        self.assertIn(" game_launch system=GBA core=%s " % os.path.join(self.cores, "gpsp_libretro.so"), self.play())
+        out = self.page("snap page\npress A\nsnap list\npress DOWN\npress B\nsnap b\npress A\nsnap again\npress START\nsnap start\npress A\n"
+                        "press A\nsnap same\npress RIGHT\nsnap right\npress LEFT\npress A\npress DOWN\npress A\nsnap taken\npress LEFT\n"
+                        "press UP\nsnap round\npress DOWN\nsnap back\npress B\nsnap settings\npress A\nsnap reopened\npress START\nsnap closed\n")
+        self.assertEqual(self.pixels("list"), self.pixels("again"))
+        self.assertNotEqual(self.pixels("list"), self.pixels("page"))
+        for name in ("b", "start", "same", "back", "reopened"):
+            self.assertEqual(self.pixels("page"), self.pixels(name), name)
+        self.assertEqual(self.pixels("right"), self.pixels("taken"))
+        self.assertNotEqual(self.pixels("page"), self.pixels("round"))
+        self.assertEqual(self.pixels("settings"), self.pixels("closed"))
+        self.assertEqual(len(re.findall(r" setting_choices setting=\d+ choices=3\n", out)), 4)
+        self.assertEqual(self.saved(), ["gba_emulator=gpsp", "snes_emulator=arqsnes"])
+
+    def test_the_page_offers_what_the_image_has(self):
+        for core in ("mgba", "arqgba"):
+            os.remove(os.path.join(self.cores, self.CORE[core]))
+        self.choose("mgba")
+        self.page("press RIGHT\nwaitlog settings_saved\n")  # SNES is its first row now
+        self.assertEqual(self.saved(), ["gba_emulator=mgba", "snes_emulator=supafaust"])
+        for core in ("mednafen_supafaust_libretro.so", "arq_snes_libretro.so"):
+            os.remove(os.path.join(self.cores, core))
+        self.assertNotIn("emulators", settings_rows(self.play("waitall\npress START\nwaitlog host settings_rows\n")))
+        self.play("waitall\npress VOLUP\nwaitlog settings_saved\n")
+        self.assertEqual(self.saved(), ["gba_emulator=mgba", "snes_emulator=supafaust"], "kept for an image with them")
+
+    def test_a_type_of_file_the_chosen_core_leaves_out(self):
+        """The game, its states and Recent games are the next emulator's that takes it. GBA: with no setting."""
+        settings_file(self.games, "snes_emulator=supafaust\n")
+        shutil.rmtree(os.path.join(self.games, "Roms"))
+
+        def zipped(name):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as z:
+                z.writestr(name, "rom")
+            return data.getvalue()
+
+        supafaust, snes9x = ("mednafen_supafaust_libretro.so", "Beetle Supafaust", "supafaust"), ("snes9x_libretro.so", "Snes9x", None)
+        mgba, gpsp = ("mgba_libretro.so", "mGBA", "mgba"), ("gpsp_libretro.so", "gpSP", None)
+        for key, name, data, (core, folder, word) in (
+                ("SNES", "G.sfc", b"rom", supafaust), ("SNES", "G.bs", b"rom", snes9x), ("SNES", "G.zip", zipped("G.bs"), snes9x),
+                ("GBA", "G.gba", b"rom", mgba), ("GBA", "G.agb", b"rom", gpsp), ("GBA", "G.bin", b"rom", gpsp),
+                ("GBA", "G.zip", zipped("G.gba"), mgba), ("GBA", "G.zip", zipped("G.agb"), gpsp), ("GBA", "G.zip", zipped("G.bin"), gpsp)):
+            with self.subTest(key=key, name=name, core=core):
+                shutil.rmtree(os.path.join(self.games, "States"), True)
+                rom = os.path.join(self.games, "Roms", folder_of(key), name)
+                touch(rom, data)
+                self.assertRegex(self.play(self.FRESH), r"game_launch system=%s core=\S+/%s rom=" % (key, core))
+                state = os.path.join(self.games, "States", folder_of(key), folder, "G.state.auto")
+                self.assertEqual((self.entries()[0]["state"], self.entries()[0].get("emulator")), (state, word))
+                self.play()
+                self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), state)
+                os.remove(rom)
+
+    def test_an_added_core_has_its_own_states_and_the_systems_saves(self):
+        touch(self.state, b"gpsp's state")
+        touch(self.state[:-5] + "1", b"gpsp's slot")
+        for core in ("mgba", "arqgba"):
+            self.choose(core)
+            out = self.play(self.FRESH)
+            self.assertRegex(out, r"game_launch system=GBA core=\S+/%s rom=" % self.CORE[core])
+            self.assert_ran(core)
+            with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
+                self.assertIn(f'savefile_directory = "{self.games}/Saves/gba"\n'
+                              f'savestate_directory = "{self.games}/States/gba/{self.FOLDER[core]}"\n', fh.read())
+            self.assertEqual(self.text(self.state_of(core)), b"a switcher state")
+            [e] = self.entries()
+            self.assertEqual((e["state"], e["emulator"]), (self.state_of(core), core))
+        self.assertEqual((self.text(self.state), self.text(self.state[:-5] + "1")), (b"gpsp's state", b"gpsp's slot"))
+
+    def test_snes_and_not_super_game_boy(self):
+        settings_file(self.games, "gba_emulator=arqgba\nsnes_emulator=arqsnes\n")
+        for key, folder, core, states in (("SGB", "sgb", "mgba_libretro.so", "sgb/mGBA"), ("SNES", "snes", "arq_snes_libretro.so", "snes/arqSNES")):
+            shutil.rmtree(os.path.join(self.games, "Roms"))
+            touch(os.path.join(self.games, "Roms", folder, "G." + SYSTEMS[key]), b"rom")
+            out = self.play(self.FRESH)
+            self.assertRegex(out, r"game_launch system=%s core=\S+/%s rom=" % (key, core))
+            self.assertTrue(os.path.exists(os.path.join(self.games, "States", states, "G.state.auto")))
+
+    def test_a_resumes_in_the_core_that_wrote_the_exit_save_y_starts_in_the_chosen_one(self):
+        cores = ["gpsp", "mgba", "arqgba"]
+        for i, wrote in enumerate(cores):
+            chosen = cores[(i + 1) % 3]
+            for resume in (self.PLAY, self.RECENT + "press A\nwaitlog menu_back\n"):
+                self.choose(wrote)
+                self.play(self.FRESH)
+                self.choose(chosen)
+                out = self.play(resume)
+                self.assert_ran(wrote, self.state_of(wrote))
+                self.assertNotIn("host banner", out)
+                self.assertEqual(self.entries()[0].get("emulator", "gpsp"), wrote)
+                before = self.text(self.state_of(wrote))
+                touch(self.state_of(wrote), before + b", untouched")
+                self.play(self.RECENT + "press Y\nwaitlog menu_back\n")
+                self.assert_ran(chosen)
+                self.assertEqual(self.text(self.state_of(wrote)), before + b", untouched")
+                self.assertEqual(self.entries()[0].get("emulator", "gpsp"), chosen)
+
+    def test_a_game_taken_off_recent_games_resumes_the_newest(self):
+        self.choose("gpsp")
+        for newest in ("mgba", "gpsp", "arqgba"):
+            for core in self.CORE:
+                touch(self.state_of(core), b"state")
+                os.utime(self.state_of(core), (1794571200 + 60 * (core == newest),) * 2)
+            if os.path.exists(self.list):
+                os.remove(self.list)
+            out = self.play(env={"FAKE_RA_MODE": "crash"})
+            self.assertIn("list_resume system=GBA emulator=%s\n" % newest, out)
+            self.assert_ran(newest, self.state_of(newest))
+
+    def test_a_core_the_image_no_longer_has(self):
+        """Its games run in the system's next one, without a word, and its state is neither loaded nor lost. The default's
+        too, chosen or not."""
+        self.play()
+        os.remove(os.path.join(self.cores, "mgba_libretro.so"))
+        for setting in ("", "gba_emulator=mgba\n"):
+            settings_file(self.games, setting)
+            for script in (self.PLAY, self.RECENT + "press A\nwaitlog menu_back\n"):
+                entry = self.text(self.list)
+                self.assertNotIn("host banner", self.play(script))
+                self.assert_ran("gpsp")
+                self.assertEqual(self.text(self.state_of("mgba")), b"a switcher state")
+                touch(self.list, entry)
+
+    def test_a_card_of_the_version_before(self):
+        """Its GBA games were gpSP's: with no emulator chosen, A goes on in gpSP from the exit save, in the update's first
+        start too, where the states stay loose. Y, and a game without one, start in mGBA, with the same in-game save."""
+        save = os.path.join(self.games, "Saves", "gba", "Metroid (USA).srm")
+        words = os.path.join(self.tmp, "cmdline")
+        a_list, a_recent = "press A\nwait\npress A\nwaitlog menu_back\n", "press F\nwaitswitcher\npress A\nwaitlog menu_back\n"
+        for trial, resume, listed in ((t, r, n) for t in (True, False) for r, n in ((a_list, True), (a_recent, True), (a_list, False))):
+            with self.subTest(trial=trial, resume=resume, listed=listed):
+                shutil.rmtree(os.path.join(self.games, "States"), True)
+                settings_file(self.games, "psp_emulator=standalone\n")
+                touch(os.path.join(self.games, "PaperPlane", "names-done"))
+                touch(words, b"pp_bc=trial\n" if trial else b"")
+                touch(save, b"in-game save")
+                self.card((self.ROM, self.loose, ppsc(16, 12)))
+                if not listed:
+                    os.remove(self.list)
+                start = "waitall\nwait\n" if trial else "waitlog names_rename\nwaitall\nwait\n"
+                state = self.loose if trial else self.state
+                env = {"PP_CMDLINE": words}
+                self.assertNotIn("host banner", self.play(start + resume, env))
+                self.assert_ran("gpsp", state)
+                self.assertEqual(self.entries()[0].get("emulator"), None)
+                left = self.text(state)
+                self.play(self.FRESH, env)
+                self.assert_ran("mgba")
+                with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
+                    self.assertIn(f'savefile_directory = "{os.path.dirname(save)}"\nsavestate_directory = "{self.games}/States/gba/mGBA"\n', fh.read())
+                self.assertEqual((self.text(state), self.text(save)), (left, b"in-game save"))
+                self.play(self.PLAY, env)
+                self.assert_ran("mgba", self.state_of("mgba"))
+        for path in (self.list, self.state, self.state_of("mgba")):
+            os.remove(path)
+        self.play()
+        self.assert_ran("mgba")
+        self.assertEqual(self.saved(), ["psp_emulator=standalone"])
+
+    def test_a_loose_state(self):
+        """gpSP's: Recent games' entry follows it into the folder, and a newer one sent later is the one resumed."""
+        loose = self.loose
+        self.card((self.ROM, loose, ppsc(16, 12)))
+        touch(os.path.join(self.games, "PaperPlane", "names-done"))
+        touch(os.path.join(self.games, "PaperPlane", "sync", "enabled"), b"1\n")
+        self.play(self.RECENT + "press A\nwaitlog menu_back\n")
+        self.assert_ran("gpsp", loose)
+        self.assertEqual(self.entries()[0]["state"], loose, "its folder stays the game's until the move")
+        touch(os.path.join(self.games, "PaperPlane", "sync", "enabled"), b"0\n")
+        self.play("waitlog names_rename\nwaitall\nwait\npress F\nwaitswitcher\npress A\nwaitlog menu_back\n")
+        self.assert_ran("gpsp", self.state)
+        [e] = self.entries()
+        self.assertEqual((e["state"], "emulator" in e), (self.state, False))
+        touch(os.path.join(self.games, "PaperPlane", "sync", "enabled"), b"1\n")
+        os.utime(self.state, (1794571200, 1794571200))
+        touch(loose, b"sent by another device")
+        self.play()
+        self.assert_ran("gpsp", loose)
+        os.utime(loose, (1794571100, 1794571100))
+        self.play()
+        self.assert_ran("gpsp", self.state)
+
+    def test_the_cores_build_and_the_state_kept(self):
+        """Another build of the core does not stop a load; where it fails, the log has both builds and the state is kept,
+        one for a game, while the next exit writes its own."""
+        self.choose("gpsp")
+        core = os.path.join(self.cores, "gpsp_libretro.so")
+        os.utime(core, (1794571200, 1794571200))
+        self.play(self.FRESH)
+        self.assertEqual(self.entries()[0]["core_id"], "mtime:1794571200")
+        os.utime(core, (1794571300, 1794571300))
+        self.play()
+        self.assert_ran("gpsp", self.state)
+        self.assertEqual(self.entries()[0]["core_id"], "mtime:1794571300")
+        kept = self.state + ".bak"
+        for script, event in ((self.PLAY, "list_resume_failed"), (self.RECENT + "press A\nwaitlog menu_back\n", "switcher_load_failed")):
+            os.utime(core, (1794571400, 1794571400))
+            self.play(self.FRESH)
+            os.utime(core, (1794571500, 1794571500))
+            touch(self.state, event.encode())
+            out = self.play(script.replace("waitlog menu_back", f"waitlog {event}\nwaitlog menu_back"), env={"FAKE_RESUME_LOAD": "fail"})
+            self.assertIn(event + " system=GBA written_by=mtime:1794571400 core=mtime:1794571500\n", out)
+            self.assertEqual((self.text(kept), self.text(self.state)), (event.encode(), b"a switcher state"))
+            self.assertEqual(self.entries()[0]["core_id"], "mtime:1794571500")
+
+    def test_an_exit_save_that_does_not_load(self):
+        """The game starts again in the chosen core; the state is kept."""
+        self.choose("mgba")
+        self.play()
+        self.choose("gpsp")
+        out = self.play(self.PLAY.replace("waitlog menu_back", "waitlog list_resume_failed\nwaitlog menu_back"),
+                        env={"FAKE_RESUME_LOAD": "fail"})
+        self.assertIn("list_resume_failed system=GBA", out)
+        self.assert_ran("gpsp")
+        self.assertEqual(self.text(self.state_of("mgba") + ".bak"), b"a switcher state")
+        self.assertFalse(os.path.exists(self.state_of("mgba")))
+
+    @linux(LINUX_SYNC)
+    def test_the_power_off_resume(self):
+        """The marker names the core: resumed in it whatever the setting; with that core gone or another build, the menu."""
+        state = os.path.join(self.games, "PaperPlane", "resume", "game.state")
+        for core, other in (("mgba", "gpsp"), ("gpsp", "arqgba"), ("arqgba", "mgba")):
+            self.choose(core)
+            self.assertIn("marker=1", self.play(self.HOLD, env={"FAKE_RA_MODE": "wait"}))
+            self.choose(other)
+            out = self.play("ingame sleep 300\nwaitall\nwait\n")
+            self.assertRegex(out, r"game_launch system=GBA core=\S+/%s rom=.+ resume=1\n" % self.CORE[core])
+            self.assert_ran(core, state)
+            self.assertEqual(self.entries()[0].get("emulator", "gpsp"), core)
+        for change in (lambda p: touch(p, b"another build"), os.remove):
+            self.choose("mgba")
+            self.play(self.HOLD, env={"FAKE_RA_MODE": "wait"})
+            change(os.path.join(self.cores, self.CORE["mgba"]))
+            out = self.play("waitall\nwait\n")
+            self.assertIn("resume_skipped why=core", out)
+            self.assertNotIn("game_launch", out)
+            touch(os.path.join(self.cores, self.CORE["mgba"]))
+
+
 class TestSwitcher(SwitcherBase):
     """Recent games (src/features/switcher.h, recent.h): every game's exit saves its auto state and last frame
     through RetroArch (the stand-in plays 0008-game-switcher.patch's part) into Recent games; Fn/Menu let go alone on a
@@ -5160,7 +5469,7 @@ class TestSwitcher(SwitcherBase):
     def test_left_right_slide_and_chain(self):
         # Right and Left slide (a run of moving frames, its test-log line); held Right chains to the last game, at the
         # same frame as stepping there one press at a time; Left at the first game does nothing.
-        games = [(f"G{i}.gba", os.path.join(self.games, "States", "gba", f"G{i}.state.auto"), ppsc(16, 12, colour=0x1F << i))
+        games = [(f"G{i}.gba", os.path.join(self.games, *GBA_STATES, f"G{i}.state.auto"), ppsc(16, 12, colour=0x1F << i))
                  for i in range(4)]
         self.card(*games)
         out = self.go(self.OPEN + "press LEFT\nsleep 300\ndown RIGHT\nsleep 900\nup RIGHT\nwaitswitcher\nsnap held\n"
@@ -5189,7 +5498,7 @@ class TestSwitcher(SwitcherBase):
         not name (taken off Recent games, or Recent games off) still found where RetroArch writes it; Y: none."""
         self.card((self.ROM, self.state, ppsc(16, 12)))
         out = self.go(self.PLAY + "quit\n")
-        self.assertIn("list_resume system=GBA emulator=retroarch", out)
+        self.assertIn("list_resume system=GBA emulator=mgba", out)
         self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), self.state)
         self.assertIn("load " + self.state, self.ra_args())
         self.assertNotIn("host banner", out)
@@ -5197,7 +5506,7 @@ class TestSwitcher(SwitcherBase):
         touch(self.state, b"state")
         settings_file(self.games, "game_switcher=off\n")
         out = self.go(self.PLAY + "quit\n")
-        self.assertIn("list_resume system=GBA emulator=retroarch", out)
+        self.assertIn("list_resume system=GBA emulator=mgba", out)
         self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), self.state)
         out = self.go("waitall\npress A\nwait\npress Y\nwaitlog menu_back\nquit\n")
         self.assertNotIn("list_resume", out)
@@ -5246,7 +5555,7 @@ class TestSwitcher(SwitcherBase):
 
     @linux(LINUX_FS)
     def test_dreamcast_exit_state_in_its_folder_and_a_resumes_it(self):
-        """A Dreamcast game (an .m3u): its system folder is Bios, as every system's, its saves in Saves/dreamcast and states in States/dreamcast; nothing is copied
+        """A Dreamcast game (an .m3u): its system folder is Bios, as every system's, its saves in Saves/dreamcast and states in States/dreamcast/Flycast; nothing is copied
         into Saves/dreamcast (each game's card is the core's own, new). Its exit state is named in Recent games, A resumes
         from it, and that launch has the same system folder."""
         m3u = os.path.join(self.games, "Roms", "dreamcast", "Shenmue", "Shenmue.m3u")
@@ -5257,10 +5566,10 @@ class TestSwitcher(SwitcherBase):
         with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
             first = fh.read()
         self.assertIn(f'system_directory = "{self.games}/Bios"\n', first)
-        self.assertIn(f'savefile_directory = "{self.games}/Saves/dreamcast"\nsavestate_directory = "{self.games}/States/dreamcast"\n',
+        self.assertIn(f'savefile_directory = "{self.games}/Saves/dreamcast"\nsavestate_directory = "{self.games}/States/dreamcast/Flycast"\n',
                       first)
         self.assertEqual(os.listdir(os.path.join(self.games, "Saves", "dreamcast")), [])
-        state = os.path.join(self.games, "States", "dreamcast", "Shenmue.state.auto")
+        state = os.path.join(self.games, "States", "dreamcast", "Flycast", "Shenmue.state.auto")
         self.assertTrue(os.path.exists(state))
         e = self.entries()[0]
         self.assertEqual((e["game"], e["system"], e["state"]), (m3u, "DC", state))
@@ -5556,7 +5865,7 @@ class TestSwitcher(SwitcherBase):
         self.assertIn("switcher_launch system=GBA resume=0 why=state_missing", out)
 
     def test_x_takes_a_game_off_and_keeps_its_state(self):
-        other = os.path.join(self.games, "States", "gba", "Other.state.auto")
+        other = os.path.join(self.games, *GBA_STATES, "Other.state.auto")
         self.card((self.ROM, self.state, ppsc(16, 12)), ("Other.gba", other, ppsc(8, 8)))
         frame0 = os.path.join(self.recent, "frame0.screen")
         out = self.go(self.OPEN + "press X\nwaitlog switcher_remove\nwaitswitcher\nsnap after\npress B\nquit\n")
@@ -5566,7 +5875,7 @@ class TestSwitcher(SwitcherBase):
         self.assertTrue(os.path.exists(self.state))
 
     def test_a_failed_save_keeps_the_entry_and_none_changes_nothing(self):
-        other = os.path.join(self.games, "States", "gba", "Zelda.state.auto")
+        other = os.path.join(self.games, *GBA_STATES, "Zelda.state.auto")
         self.card(("Zelda.gba", other, ppsc(8, 8)), (self.ROM, self.state, ppsc(16, 12)))
         before = self.entries()
         out = self.go(self.PLAY + "quit\n", env={"FAKE_SWITCHER_RESULT": "none"})  # Metroid is the first game listed
@@ -5662,7 +5971,7 @@ class QuickBase(SwitcherBase):
     def setUp(self):
         super().setUp()
         self.next_rom = os.path.join(self.games, "Roms", "gba", "Next.gba")
-        self.next_state = os.path.join(self.games, "States", "gba", "Next.state.auto")
+        self.next_state = os.path.join(self.games, *GBA_STATES, "Next.state.auto")
 
     def quick(self, script, env=None, timeout=60):
         e = {"FAKE_RA_MODE": "wait", "FAKE_RA_WAIT": "60", "PP_FAKE_GAME_SHOWN_MS": "50", "FAKE_SWITCHER_FRAME": self.frame}
@@ -6497,7 +6806,7 @@ class TestDiagLogs(Base):
                     "waitlog diag_logs on=1\nsnap on\nwaitlog settings_saved\npress RIGHT\nwaitlog diag_logs on=0\n"
                     "press RIGHT\nwaitlog diag_logs on=1\nquit\n")
         rows = settings_rows(r.stdout)
-        self.assertEqual(rows[rows.index("focus") + 1], "diag-logs", rows)
+        self.assertEqual(rows[rows.index("emulators") + 1], "diag-logs", rows)
         self.assertEqual(rows[rows.index("diag-logs") + 1], "about", rows)
         self.assertRegex(r.stdout, r" diag_logs on=1 wake_rc=0\n")
         # Woken each time it is turned on: the record now (PaperPlane's logger.sh wake).
@@ -6904,12 +7213,13 @@ class TestSsh(WifiCase):
 # tab has its own tests, TestHotkeys). V4_SETTINGS: this platform's (the A10 Mini V4 and the R36S) with everything of
 # Wi-Fi an image can hold; each row in brackets shows only with its feature.
 V4_SETTINGS = ["tab-general", "volume", "brightness", "time", "power", "button-sounds", "screensaver", "screensaver-sound",
-               "resume-game", "game-switcher", "focus", "diag-logs", "about",
+               "resume-game", "game-switcher", "focus", "emulators", "diag-logs", "about",
                "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-picture", "game-video", "game-video-audio", "video-delay", "menu-controls",
                "[tab-network]", "[wifi]", "[ssh]", "[tailscale]", "[syncthing]",
                "tab-apps", "files", "[xfer]", "ra-menu", "ra-reset", "input-test",
                "page-power", "screen-off", "sleep-after", "auto-off", "power-button",
-               "page-time", "clock", "time-zone", "[time-auto]", "language"]
+               "page-time", "clock", "time-zone", "[time-auto]", "language",
+               "page-emulators", "emulator-gba", "emulator-snes"]
 
 
 def to_setting(rows, name):
@@ -6918,7 +7228,7 @@ def to_setting(rows, name):
     general = rows[1:next(i for i, r in enumerate(rows) if i and r.startswith(("tab-", "page-")))]
     if name in general:
         return "press DOWN\n" * general.index(name)
-    for page in ("power", "time"):
+    for page in ("power", "time", "emulators"):
         inside = rows[rows.index("page-" + page) + 1:]
         inside = inside[:next((i for i, r in enumerate(inside) if r.startswith("page-")), len(inside))]
         if name in inside:
@@ -7562,7 +7872,7 @@ class TestScraper(WifiCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.scr_calls(), ["signin args=1 user=q pass_len=2"])
         self.assertIn("scraper sign_in result=ok", r.stdout)
-        self.assertNotIn("qq", r.stdout)
+        self.assertNotIn("qq", r.stdout.replace(self.tmp, ""))  # its random name may have them
         with open(os.path.join(self.games, "PaperPlane", "accounts", "screenscraper.txt")) as fh:
             self.assertEqual(fh.read(), "user=q\npassword=qq\n")
         self.keep("form", "scraper-form")
@@ -7909,7 +8219,7 @@ class TestCheevos(WifiCase):
                       "snap typed\npress A\nwaitlog in=1 sel=0\nsnap in\nquit\n")
         self.assertEqual(self.calls(), ["login args=1 user=q pass_len=2"])
         self.assertIn("in=1 sel=0 user=0 pass=0 enabled=1 mode=1 ", out)  # RetroAchievements on, Offline achievements on
-        self.assertNotIn("qq", out)
+        self.assertNotIn("qq", out.replace(self.tmp, ""))  # its random name may have them
         self.assertNotIn("Tester", out)
         self.keep("logged-out", "retroachievements-logged-out")
         self.keep("typed", "retroachievements-typed")
@@ -8073,6 +8383,32 @@ class TestCheevos(WifiCase):
         out = self.ok(recent, env={"FAKE_SWITCHER_RESULT": "fresh"})
         self.assertIn("resume=0 why=hardcore", out)
         self.assertEqual(self.load(), [])
+
+    def test_a_core_without_hardcore_is_casual_with_states(self):
+        self.account(mode="hardcore")
+        settings_file(self.games, "gba_emulator=arqgba\n")
+        for loads in (0, 1):
+            self.ok(CHV_GAME)
+            self.assertEqual((self.cfg()["cheevos_enable"], self.cfg()["cheevos_hardcore_mode_enable"]), ("true", "false"))
+            self.assertEqual(len(self.load()), loads)
+        settings_file(self.games, "gba_emulator=mgba\n")
+        self.ok("waitall\npress A\nwait\npress Y\nwaitlog menu_back\nquit\n", env={"FAKE_SWITCHER_RESULT": "fresh"})
+        self.assertEqual(self.cfg()["cheevos_hardcore_mode_enable"], "true")
+        self.assertEqual(self.saved()["mode"], "hardcore")
+        settings_file(self.games, "snes_emulator=supafaust\n")
+        gba, snes = (os.path.join(self.games, "Roms", d) for d in ("gba", "snes"))
+        touch(os.path.join(snes, "G.sfc"), b"rom")
+        os.rename(gba, gba + "-away")
+        for loads in (0, 1):
+            self.ok(CHV_GAME)
+            self.assertEqual((self.cfg()["cheevos_enable"], self.cfg()["cheevos_hardcore_mode_enable"]), ("true", "false"))
+            self.assertEqual(len(self.load()), loads)
+        shutil.rmtree(snes)
+        os.rename(gba + "-away", gba)
+        os.remove(self.file)  # nobody logged in here, but RetroArch's own menu may have an account
+        settings_file(self.games, "gba_emulator=arqgba\n")
+        self.ok(CHV_GAME)
+        self.assertEqual(self.cfg(), {"cheevos_hardcore_mode_enable": "false"})
 
     def test_from_game_to_game(self):
         """Menu+Select in a game (main.c quick_*), then A on another: each game gets a pp-raproxy of its own. In Hardcore
@@ -11383,16 +11719,17 @@ class TestSettingsChoices(SettingsCase):
 
 
 class TestSubmenus(SettingsCase):
-    """Settings > General > Power management and Time & language (src/core/ui.c PAGE_POWER, PAGE_TIME)."""
+    """Settings > General > Power management, Time & language and Emulators (src/core/ui.c PAGE_*)."""
 
     def test_their_rows(self):
         rows = settings_rows(self.go("press START\nwaitlog host settings_rows\n"))
         self.assertEqual(rows[rows.index("page-power") + 1:rows.index("page-time")],
                          ["screen-off", "sleep-after", "auto-off", "power-button"])
-        self.assertEqual(rows[rows.index("page-time") + 1:], ["clock", "time-zone", "language"])
+        self.assertEqual(rows[rows.index("page-time") + 1:rows.index("page-emulators")], ["clock", "time-zone", "language"])
+        self.assertEqual(rows[rows.index("page-emulators") + 1:], ["emulator-gba", "emulator-snes"])
 
     def test_b_and_start_go_back_to_the_row_and_the_shoulders_do_nothing(self):
-        for page in ("power", "time"):
+        for page in ("power", "time", "emulators"):
             out = self.go(self.row(page) + "snap row\npress LEFT\npress RIGHT\nsnap sides\npress A\nsnap page\npress L1\npress R1\n"
                           "snap shoulders\npress DOWN\nsnap second\npress B\nsnap b\npress A\nsnap again\npress START\nsnap start\n"
                           "press B\nsnap home\n", "theme=hangar-list\n")

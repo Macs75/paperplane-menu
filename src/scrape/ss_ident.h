@@ -53,9 +53,12 @@ int ss_zip_self_crc(const char *path, struct ss_ident *id, int (*stop)(void));
 /* CRC-32 (zip's) of len bytes, carried on from crc (0 to start). */
 uint32_t ss_crc32(uint32_t crc, const void *buf, size_t len);
 
-/* A zip archive in memory (its last 64 KiB and more are enough: the end record and the central directory): the
- * largest member's name, size and CRC. 0, or -1 when there is none or the archive is malformed. tail: the bytes at
- * the file's end, file_size the whole file's. */
+/* A zip archive in memory (its last 64 KiB and more are enough: the end record and the central directory): fn for each
+ * file in it, by its own name without the folders (not ended by a 0). tail: the bytes at the file's end, file_size the
+ * whole file's. 0, -1 when the archive is malformed, or -2 when its directory starts before these bytes. */
+typedef void (*ss_zip_fn)(void *ctx, const char *name, size_t len, uint64_t size, uint32_t crc);
+int ss_zip_each(const unsigned char *tail, size_t tail_len, uint64_t file_size, ss_zip_fn fn, void *ctx);
+/* The largest one's name, size and CRC. 0, -1 when there is none too, or -2. */
 int ss_zip_largest(const unsigned char *tail, size_t tail_len, uint64_t file_size, char *name, size_t name_cap,
                    uint64_t *size, uint32_t *crc);
 

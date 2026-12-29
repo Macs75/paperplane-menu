@@ -30,6 +30,9 @@ static const struct pp_system *by_key(const char *key)
 	exit(2);
 }
 
+/* The emulator whose states may be loose in the system's folder. */
+static const struct pp_emulator *loose_emu(const struct pp_system *sys) { return pp_emu_of_core(sys->key, pp_loose_core(sys->key)); }
+
 int main(int argc, char **argv)
 {
 	static const char *const said[] = { "ok", "full", "failed" };
@@ -43,10 +46,10 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[i], "fetch")) {
 			printf("fetch %s\n", said[pp_save_fetch(root, sys, rom)]);
 		} else if (!strcmp(argv[i], "folders")) {
-			if (pp_saves_dirs(root, sys, rom, a, sizeof a, b, sizeof b) != 0) return 3;
+			if (pp_saves_dirs(root, sys, loose_emu(sys), rom, a, sizeof a, b, sizeof b) != 0) return 3;
 			printf("folders %s %s\n", a + strlen(root) + 1, b + strlen(root) + 1);
 		} else if (!strcmp(argv[i], "newer")) {
-			pp_exit_state_path(root, sys, rom, 0, a, sizeof a);
+			pp_exit_state_path(root, sys, loose_emu(sys), rom, a, sizeof a);
 			const char *why = pp_sn_newer(NULL, root, sys, rom, a);
 			printf("newer %s\n", why ? why : "-");
 		} else {

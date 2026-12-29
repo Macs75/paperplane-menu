@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* PaperPlane menu: standalone PPSSPP, Settings > PSP emulator (every platform).
+/* PaperPlane menu: standalone PPSSPP, one of PSP's emulators (emulators.h; every platform).
  *
- * With "Standalone", a PSP game from the PSP list runs in PPSSPP's own program (PaperPlane's ppsspp-standalone
- * package, packed in PP_PSP_SA_DIR by scripts/make_frontend.py) in place of RetroArch with PPSSPP's core. The launcher,
+ * The game runs in PPSSPP's own program (PaperPlane's ppsspp-standalone package, packed in PP_PSP_SA_DIR by
+ * scripts/make_frontend.py) in place of RetroArch with PPSSPP's core. The launcher,
  * run-ppsspp.sh beside the menu (frontend/shared/overlay), starts it with the game at once and comes back when it ends
  * (PPSSPP's --pause-menu-exit); it writes PPSSPP's settings and controls once, logs to PaperPlane/logs/ppsspp.txt, and
  * ends a PPSSPP that shows no frame (its watchdog). The menu runs it as a game, in its own process group like a port.
@@ -15,7 +15,7 @@
  * program, a Recent games entry says emulator=standalone). Settings > Hotkeys writes PPSSPP's controls.ini too
  * (hotkeys.h). On the TV as on the panel (pp_psp_sa_spawn's output): a TV plugged in or out saves the game and starts
  * it again from that state on the new output, behind the Resuming screen, as a RetroArch game. Main.c run_game decides
- * per launch (psp_sa_wanted). */
+ * per launch (emu_wanted). */
 #ifndef PP_PSP_SA_H
 #define PP_PSP_SA_H
 
@@ -26,12 +26,11 @@
 #define PP_PSP_SA_DIR "/frontend/paperplane/ppsspp-standalone"
 #define PP_PSP_SA_LAUNCHER "/frontend/paperplane/run-ppsspp.sh"
 
-/* 1 when the image has the program (<dir>/PPSSPPSDL, executable): the Settings row shows and the setting acts. Looked
+/* 1 when the image has the program (<dir>/PPSSPPSDL, executable). Looked
  * at once, at the first call (one stat), and kept. */
 int pp_psp_sa_available(void);
-/* The program's path (the resume marker's core for a standalone state), and whether path is it. */
+/* The program's path (the resume marker's core for a standalone state). */
 void pp_psp_sa_program(char *out, size_t len);
-int pp_psp_sa_is_program(const char *path);
 /* 1 when the device's joypad has a right stick now and the device has one (input.h pp_input_sticks): PPSSPP's controls
  * give it the second stick (hotkeys.h). The menu's thread. */
 int pp_psp_sa_right_stick(void);

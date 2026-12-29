@@ -521,7 +521,7 @@ static void look(struct look *l, const struct pp_system *sys, const char *top, s
 enum pp_fetch pp_save_fetch(const char *root, const struct pp_system *sys, const char *rom)
 {
 	static struct look l;
-	char path[PATH_CAP], saves[PATH_CAP], states[PATH_CAP];
+	char path[PATH_CAP], saves[PATH_CAP];
 	const char *rest, *why = NULL, *result = "skipped";
 	size_t n;
 	const struct rule *rule = rule_of(sys);
@@ -529,7 +529,7 @@ enum pp_fetch pp_save_fetch(const char *root, const struct pp_system *sys, const
 	const char *top = rule ? pp_roms_split(root, rom, &n, &rest) : NULL;
 	if (!top || !*rest || pp_saves_there(root, sys, rom)) return PP_FETCH_OK;
 	/* The state a game most likely has: any other is only looked for when there is something to copy. */
-	if (pp_exit_state_path(root, sys, rom, 0, path, sizeof path) == 0 && access(path, F_OK) == 0) return PP_FETCH_OK;
+	if (pp_exit_state_path(root, sys, NULL, rom, path, sizeof path) == 0 && access(path, F_OK) == 0) return PP_FETCH_OK;
 	memset(&l, 0, sizeof l);
 	l.rule = rule;
 	l.root = root;
@@ -575,7 +575,7 @@ enum pp_fetch pp_save_fetch(const char *root, const struct pp_system *sys, const
 		from = c;
 		result = f.changed ? "changed" : "copied";
 		errno = 0;
-		if (pp_saves_dirs(root, sys, rom, saves, sizeof saves, states, sizeof states) != 0) {
+		if (pp_saves_dirs(root, sys, NULL, rom, saves, sizeof saves, NULL, 0) != 0) {
 			if (mkdir(saves, 0755) != 0 && errno != EEXIST) r = errno == ENOSPC ? PP_FETCH_FULL : PP_FETCH_FAILED;
 		}
 		if (r == PP_FETCH_OK) {

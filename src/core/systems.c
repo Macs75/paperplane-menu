@@ -44,7 +44,7 @@ static const char sgb_options[] =
 /* The one table of every system: a row each, PP_SYS_<key>. A chip's list (systems.h) picks its rows, in
  * its order on screen. A row that is not in every chip's list keeps its extensions and options in the
  * row itself, so a chip without it has nothing of it. */
-#define PP_SYS_GBA    { "GBA",    "gba",             "Game Boy Advance",            "gpsp_libretro.so",               ex_gba,  NULL PP_SYS_NO_FLAGS }
+#define PP_SYS_GBA    { "GBA",    "gba",             "Game Boy Advance",            "mgba_libretro.so",               ex_gba,  NULL PP_SYS_NO_FLAGS }
 #define PP_SYS_GBC    { "GBC",    "gbc",             "Game Boy Color",              "gambatte_libretro.so",           ex_gb,   NULL PP_SYS_NO_FLAGS }
 #define PP_SYS_GB     { "GB",     "gb",              "Game Boy",                    "gambatte_libretro.so",           ex_gb,   NULL PP_SYS_NO_FLAGS }
 #define PP_SYS_SGB    { "SGB",    "sgb",             "Super Game Boy",              "mgba_libretro.so",               ex_sgb,  sgb_options PP_SYS_NO_FLAGS }

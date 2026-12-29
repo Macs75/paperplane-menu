@@ -6,7 +6,7 @@ Games go in these folders, one per system. The menu makes any that are missing.
 Subfolders are fine. A system with no games does not appear in the menu.
 Folders with the names ES-DE, knulli, muOS, NextUI and MinUI use are read too, where they are.
 
-Roms/gba/              Game Boy Advance (gpSP)            .gba .bin .agb .zip
+Roms/gba/              Game Boy Advance (mGBA)            .gba .bin .agb .zip
 Roms/gbc/              Game Boy Color (Gambatte)          .gbc .gb .dmg .zip
 Roms/gb/               Game Boy (Gambatte)                .gb .gbc .dmg .zip
 Roms/sgb/              Super Game Boy (mGBA)              .gb .gbc .sgb .zip
@@ -45,7 +45,8 @@ and PortMaster/PortMaster.sh into Roms/ports. Ports keep their settings in Saves
 PICO-8: carts play in fake-08. With your own copy of PICO-8, copy its Raspberry Pi zip into Roms/pico8,
 then Settings > Install PICO-8: every cart plays in PICO-8 itself, and Splore is first in the list. The
 Quit game hotkey closes it. Its saves and downloads: Saves/pico8/pico-8. No Recent games or states.
-PSP: standalone PPSSPP (Settings, PSP emulator). @hotkey_name@+X: its menu. Its settings: Saves/PSP/SYSTEM.
+PSP: standalone PPSSPP. @hotkey_name@+X: its menu. Its settings: Saves/PSP/SYSTEM.
+Other emulators for Game Boy Advance, Super Nintendo and PSP: Settings, Emulators.
 
 Box art and preview clips, optional, in the game's own folder:
   Roms/gba/boxart/<game>.png or .jpg   A picture beside the list.
@@ -67,7 +68,7 @@ Bios/         Your own BIOS files, for every system in Bios/ itself.
               Atari Lynx: lynxboot.img (optional).
               GBA: gba_bios.bin. Super Game Boy: sgb_bios.bin. Pokemon Mini: bios.min (all optional).
 Saves/        In-game saves, a folder per system (Saves/gba/, ...).
-States/       Save states, a folder per system.
+States/       Save states, a folder per system and in it one per emulator (States/gba/gpSP/, ...).
               Folders from PaperPlane 0.1.0 (Roms/PS, Saves/PS, Bios/PS, ...) are renamed or moved
               to these places once, after the update. With Syncthing: switch it off on every device,
               restart each one, then switch it on again. Until then the old folders stay in use.

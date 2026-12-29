@@ -42,7 +42,7 @@ on every PaperPlane device: it detects the chip at start-up, and Settings shows 
 | Resume into game; RetroArch's menu with F+X | In a game |
 | Hotkeys: save and load state, fast forward, state slot, FPS, Switch game, D-pad as stick | Settings > Hotkeys |
 | Recent games: the last 20 games, resumed where they were left | Fn/Menu on the main screen or a game list; Fn/Menu+Select in a game |
-| PSP games in standalone PPSSPP (the default) or RetroArch | Settings > PSP emulator |
+| A choice of emulators for Game Boy Advance, Super Nintendo and PSP | Settings > General > Emulators |
 | File manager, Wi-Fi, SSH, file transfer, input test | Settings |
 | Screen off, sleep and power off delays, the Power button | Settings > General > Power management |
 | Clock, time zone, language | Settings > General > Time & language |

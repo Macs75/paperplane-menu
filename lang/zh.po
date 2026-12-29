@@ -155,10 +155,6 @@ msgid "Resume game"
 msgstr "继续游戏"
 
 #: src/core/settings.c
-msgid "PSP emulator"
-msgstr "PSP模拟器"
-
-#: src/core/settings.c
 msgid "Clock"
 msgstr "时钟"
 
@@ -340,10 +336,6 @@ msgstr "24小时"
 #: src/features/cheevos_screen.c src/features/netapps_screen.c src/features/scraper_screen.c src/features/wifi_screen.c
 msgid "On"
 msgstr "开启"
-
-#: src/core/settings.c
-msgid "Standalone"
-msgstr "独立版"
 
 #: src/core/settings.c src/features/update_screen.c
 msgid "Beta"
@@ -696,6 +688,10 @@ msgstr "需先设置屏保延时"
 #: src/core/ui.c
 msgid "2nd SD card"
 msgstr "SD 卡 2"
+
+#: src/core/ui.c
+msgid "Emulators"
+msgstr "模拟器"
 
 #: src/core/ui.c
 msgid "Copy them to the folders in Roms on GAMES."

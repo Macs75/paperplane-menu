@@ -22,13 +22,6 @@ void pp_psp_sa_program(char *out, size_t len)
 	snprintf(out, len, "%s/PPSSPPSDL", pp_env("PP_PSP_DIR", PP_PSP_SA_DIR));
 }
 
-int pp_psp_sa_is_program(const char *path)
-{
-	char p[600];
-	pp_psp_sa_program(p, sizeof p);
-	return path && !strcmp(path, p);
-}
-
 int pp_psp_sa_right_stick(void)
 {
 	struct pp_input_stick st[2];

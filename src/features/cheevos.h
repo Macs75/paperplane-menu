@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 struct pp_system;
+struct pp_emulator;
 
 enum pp_chv_mode { CHV_PLAIN, CHV_OFFLINE, CHV_HARDCORE };
 
@@ -52,11 +53,12 @@ void pp_chv_login_cancel(void);
 
 /* Whether sys's games get RetroAchievements at all: not Ports or PICO-8. NULL (RetroArch's own menu): yes. */
 int pp_chv_system(const struct pp_system *sys);
-/* Hardcore mode is on for sys's games: they always start fresh. Reads the file. */
-int pp_chv_hardcore(const struct pp_system *sys);
-/* Before a game: the file read, a waiting unlock's sending stopped, and the socket opened when the game needs it (sa:
- * standalone PPSSPP, whose settings are brought up to date too). */
-void pp_chv_game_prepare(const struct pp_system *sys, int sa);
+/* Hardcore mode is on for sys's games in emu: they always start fresh. Reads the file. Never on for an emulator with
+ * PP_EMU_F_CASUAL. */
+int pp_chv_hardcore(const struct pp_system *sys, const struct pp_emulator *emu);
+/* Before a game in emu: the file read, a waiting unlock's sending stopped, and the socket opened when the game needs it
+ * (standalone PPSSPP's settings are brought up to date too). */
+void pp_chv_game_prepare(const struct pp_system *sys, const struct pp_emulator *emu);
 /* The prepared game is in Hardcore mode: no saved state, PPSSPP's auto load included (main.c game_environment). */
 int pp_chv_game_hardcore(void);
 /* RetroArch's settings for the prepared game into out: the length, 0 for none (nobody logged in: RetroArch's own stand),

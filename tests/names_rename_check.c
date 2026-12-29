@@ -48,6 +48,9 @@ void pp_netapps_card_stop(void)
 	fclose(f);
 }
 
+/* The emulator whose states may be loose in the system's folder. */
+static const struct pp_emulator *loose_emu(const struct pp_system *sys) { return pp_emu_of_core(sys->key, pp_loose_core(sys->key)); }
+
 static void list(const char *root, const struct pp_roms *r)
 {
 	static char path[PP_SOURCES_MAX][PP_FOLDER_PATH];
@@ -61,7 +64,7 @@ static void list(const char *root, const struct pp_roms *r)
 		for (size_t k = 0; k < l.count; k++) {
 			char rom[1400], saves[600], states[600];
 			snprintf(rom, sizeof rom, "%s/%s", dirs[l.items[k].src], l.pool + l.items[k].off);
-			if (pp_saves_dirs(root, sys, rom, saves, sizeof saves, states, sizeof states) != 0) saves[0] = states[0] = 0;
+			if (pp_saves_dirs(root, sys, loose_emu(sys), rom, saves, sizeof saves, states, sizeof states) != 0) saves[0] = states[0] = 0;
 			printf("%s\t%s\t%s\t%s\n", sys->key, rom, saves, states);
 		}
 		pp_listing_free(&l);

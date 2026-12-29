@@ -50,6 +50,7 @@
 #include "ports.h"
 #include "power_hold.h"
 #include "psp_sa.h"
+#include "emulators.h"
 #include "screensaver.h"
 #include "shelf.h"
 #include "shelfv.h"
@@ -168,7 +169,8 @@
  * is not in Roms/pico8 (pico8.h pp_pico8_offered, looked at when Settings opens). */
 #define ROW_PICO8     (ROW_HK_RESET + 7)
 #define HINT_PICO8    N_("Needs your own copy of PICO-8")
-/* "Power management" and "Time & language": A opens the submenu, a page of rows of its own (enum set_tab PAGE_*). */
+/* "Power management", "Time & language" and "Emulators": A opens the submenu, a page of rows of its own (enum set_tab
+ * PAGE_*). */
 #define ROW_PAGE(page) (ROW_HK_RESET + 8 + (page) - TAB_COUNT)
 #define SET_VISIBLE  (LAY.set.rows) /* 13 at 540 high, 11 at 480: under the tab bar, the hint line above the footer */
 
@@ -232,9 +234,9 @@ static int title_fits(const char *what, int width)
 /* The Settings page's tabs, then General's submenus, pages of rows without the tab bar (their rows: g_tab_rows). A
  * submenu's name is its row's label in General and its title. */
 enum set_tab { TAB_GENERAL, TAB_APPEARANCE, TAB_NETWORK, TAB_HOTKEYS, TAB_APPS, TAB_COUNT,
-               PAGE_POWER = TAB_COUNT, PAGE_TIME, PAGE_COUNT };
+               PAGE_POWER = TAB_COUNT, PAGE_TIME, PAGE_EMULATORS, PAGE_COUNT };
 static const char *const g_tab_names[PAGE_COUNT] = { N_("General"), N_("Appearance"), N_("Network"), N_("Hotkeys"), N_("Apps"),
-                                                     N_("Power management"), N_("Time & language") };
+                                                     N_("Power management"), N_("Time & language"), N_("Emulators") };
 
 /* The clock's columns at its widest: 12:59 in the language's 12-hour forms (main.c update_clock), never fewer than
  * "12:59 pm". */
@@ -329,7 +331,7 @@ static int layout_check(char *why, size_t whylen)
 	static const char *const titles[] = { N_("Settings"), "Wi-Fi", N_("Files"), N_("File transfer"), N_("Update"), N_("About"),
 	                                      N_("Input test"), SW_TITLE, "Tailscale", "Syncthing", N_("Folders"), N_("Devices"),
 	                                      N_("Device ID"), N_("Web page"), PICK_TITLE, N_("Language"),
-	                                      "ScreenScraper", g_tab_names[PAGE_POWER], g_tab_names[PAGE_TIME] };
+	                                      "ScreenScraper", g_tab_names[PAGE_POWER], g_tab_names[PAGE_TIME], g_tab_names[PAGE_EMULATORS] };
 	for (size_t i = 0; i < sizeof titles / sizeof titles[0]; i++)
 		PP_LAYOUT_RULE(title_fits(pp_tr(titles[i]), room), "a title does not fit the title bar");
 	if (pp_chip->bluetooth) {
@@ -467,8 +469,8 @@ static int settings_check(char *why, size_t whylen)
 		if (id == SET_TIME_ZONE) continue; /* below: its labels */
 		struct pp_settings t = probe;
 		const int round = id == SET_THEME || id == SET_BACKGROUND || id == SET_ACCENT || id == SET_CLOCK || id == SET_LANGUAGE ||
-		                  id == SET_POWER_BUTTON || id == SET_PSP_EMULATOR || id == SET_TEXT_SIZE || id == SET_FONT ||
-		                  id == SET_GAME_LIST || id == SET_UPDATE_CHANNEL || id == SET_FOCUS;
+		                  id == SET_POWER_BUTTON || id == SET_TEXT_SIZE || id == SET_FONT ||
+		                  id == SET_GAME_LIST || id == SET_UPDATE_CHANNEL || id == SET_FOCUS || id >= SET_EMULATOR;
 		if (!round)
 			for (int k = 0; k < 64 && pp_setting_step(&t, (enum pp_setting_id)id, -1); k++) {} /* from the lowest */
 		if (id == SET_GAME_LIST) t.game_list = PP_GAME_LIST_SHELF; /* chosen, so that a round comes back */
@@ -785,7 +787,7 @@ static const char *home_hints(const char *hints)
 #define ROWS_MAX 24 /* the longest tab's rows and its ROW_END: General */
 static const int g_tab_rows[PAGE_COUNT][ROWS_MAX] = {
 	{ SET_VOLUME, SET_BRIGHTNESS, ROW_PAGE(PAGE_TIME), ROW_PAGE(PAGE_POWER), SET_BUTTON_SOUNDS, SET_SCREENSAVER, SET_SCREENSAVER_SOUND,
-	  SET_RESUME_GAME, SET_GAME_SWITCHER, SET_FOCUS, SET_PSP_EMULATOR, ROW_CARD, SET_DIAG_LOGS, SET_UPDATE_CHANNEL, ROW_UPDATE, ROW_ABOUT,
+	  SET_RESUME_GAME, SET_GAME_SWITCHER, SET_FOCUS, ROW_PAGE(PAGE_EMULATORS), ROW_CARD, SET_DIAG_LOGS, SET_UPDATE_CHANNEL, ROW_UPDATE, ROW_ABOUT,
 	  ROW_END },
 	{ SET_THEME, SET_GAME_LIST, SET_BACKGROUND, SET_ACCENT, SET_FONT, SET_TEXT_SIZE, SET_GAME_PICTURE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO,
 	  SET_VIDEO_DELAY, SET_MENU_CONTROLS,
@@ -797,21 +799,24 @@ static const int g_tab_rows[PAGE_COUNT][ROWS_MAX] = {
 	{ ROW_FILES, ROW_XFER, ROW_SCRAPER, ROW_CHEEVOS, ROW_PORTMASTER, ROW_PICO8, ROW_RA_MENU, ROW_RA_RESET, ROW_INPUT_TEST, ROW_END },
 	{ SET_SCREEN_OFF, SET_SLEEP_AFTER, SET_SLEEP_POWEROFF, SET_POWER_BUTTON, SET_TAP_TO_POWER, ROW_END },
 	{ SET_CLOCK, SET_TIME_ZONE, ROW_TIME_AUTO, SET_LANGUAGE, ROW_END },
+	{ SET_EMULATOR, SET_EMULATOR + 1, SET_EMULATOR + 2, ROW_END },
 };
 _Static_assert(PP_HK_COUNT + 2 <= ROWS_MAX, "the Hotkeys tab's rows and its ROW_END fit");
+_Static_assert(PP_EMU_SYSTEMS == 3, "a row for each system on the Emulators page");
 #define SET_SEL (ui.tab_sel[ui.set_tab])
 #define SET_TOP (ui.tab_top[ui.set_tab])
 
 /* Whether the device has the row. Wi-Fi, SSH, the time and file transfer: on an image whose base has them (wifi.h,
  * xfer_screen.h). Bluetooth: PaperPlane's (bt.h). Power off delay: with rtc1's wake alarm on the
  * H700 (PP_WAKE_ALARM_RTC1, sleep_h700.h), always on the RK3326 (rtc0's). Tap to power: where the device's power chip
- * has the setting (power_hold.h). Resume game and the RetroArch rows: with games; PSP emulator: with standalone PPSSPP (psp_sa.h); Show preview video and its audio: with box art and
+ * has the setting (power_hold.h). Resume game and the RetroArch rows: with games; Emulators: a system with a choice, on this image; Show preview video and its audio: with box art and
  * clips; Game picture and Preview video delay: unless the theme's game lists are the Shelf; Files: where the file rules hold. Install PortMaster: with
  * Ports (ports.h) and Wi-Fi (it downloads; without Wi-Fi PortMaster is copied from a computer) while
  * Roms/ports/PortMaster.sh is missing (looked at when Settings opens). Install PICO-8: likewise, without Wi-Fi (pico8.h).
  * The rest: everywhere. */
 static int flip_offered(void);
 static const struct shf_values *theme_shelf(void);
+static int tab_shown(int tab);
 static int row_shown(int kind)
 {
 	switch (kind) {
@@ -833,8 +838,7 @@ static int row_shown(int kind)
 		return !pp_on_h700();
 	case SET_RESUME_GAME: case SET_GAME_SWITCHER: case ROW_RA_MENU: case ROW_RA_RESET:
 		return 1;
-	case SET_PSP_EMULATOR: /* an image with standalone PPSSPP (psp_sa.h) */
-		return pp_psp_sa_available();
+	case ROW_PAGE(PAGE_EMULATORS): return tab_shown(PAGE_EMULATORS);
 	case SET_TAP_TO_POWER:
 		return pp_power_hold_available();
 	case SET_GAME_VIDEO: case SET_GAME_VIDEO_AUDIO:
@@ -853,6 +857,7 @@ static int row_shown(int kind)
 		return pp_pico8_offered();
 	default:
 		if (kind >= ROW_HK(0) && kind <= ROW_HK_RESET) return ui.hk_ok; /* RetroArch's root settings read */
+		if (kind >= SET_EMULATOR && kind < SET_COUNT) return pp_emu_offers(pp_emu_system(kind - SET_EMULATOR)) > 1;
 		return 1;
 	}
 }
@@ -910,7 +915,8 @@ static void log_settings_rows(void)
 		{ SET_BRIGHTNESS, "brightness" }, { SET_SCREEN_OFF, "screen-off" }, { SET_SLEEP_AFTER, "sleep-after" },
 		{ SET_SLEEP_POWEROFF, "auto-off" }, { SET_POWER_BUTTON, "power-button" }, { SET_TAP_TO_POWER, "tap-to-power" },
 		{ SET_RESUME_GAME, "resume-game" },
-		{ SET_GAME_SWITCHER, "game-switcher" }, { SET_FOCUS, "focus" }, { SET_PSP_EMULATOR, "psp-emulator" },
+		{ SET_GAME_SWITCHER, "game-switcher" }, { SET_FOCUS, "focus" }, { ROW_PAGE(PAGE_EMULATORS), "emulators" },
+		{ SET_EMULATOR, "emulator-gba" }, { SET_EMULATOR + 1, "emulator-snes" }, { SET_EMULATOR + 2, "emulator-psp" },
 		{ SET_CLOCK, "clock" }, { SET_TIME_ZONE, "time-zone" }, { ROW_TIME_AUTO, "time-auto" }, { SET_DIAG_LOGS, "diag-logs" },
 		{ SET_GAME_VIDEO, "game-video" }, { SET_GAME_VIDEO_AUDIO, "game-video-audio" }, { SET_VIDEO_DELAY, "video-delay" },
 		{ SET_GAME_PICTURE, "game-picture" }, { SET_MENU_CONTROLS, "menu-controls" }, { SET_THEME, "theme" },
@@ -928,7 +934,7 @@ static void log_settings_rows(void)
 		{ ROW_HK_RESET, "hk-reset" },
 	};
 	static const char *const tabs[PAGE_COUNT] = { "tab-general", "tab-appearance", "tab-network", "tab-hotkeys", "tab-apps",
-	                                              "page-power", "page-time" };
+	                                              "page-power", "page-time", "page-emulators" };
 	char text[1024];
 	size_t len = 0;
 	text[0] = 0;
@@ -981,9 +987,16 @@ static void log_tab(void) { pp_log("host settings_tab %s", g_tab_names[ui.set_ta
 
 static void read_memory(char *out, size_t len);
 
+static int emulator_there(const struct pp_emulator *e)
+{
+	char path[700];
+	return pp_emu_program(NULL, e, path, sizeof path) == 0;
+}
+
 static void open_settings(void)
 {
 	card_row_sync();
+	pp_emu_look(emulator_there);
 	ui.settings_open = 1;
 	ui.about_open = 0;
 	ui.set_tab = TAB_GENERAL; /* opens on General's first row; each tab's row kept while Settings stays open */

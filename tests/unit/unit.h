@@ -29,6 +29,8 @@ extern char g_dir[256];
 void put(const char *rel, const char *text, size_t len);
 void puts_(const char *rel, const char *text);
 void be32(const char *rel, uint32_t v); /* 4 bytes, big-endian, as a device tree's cells */
+/* A zip of up to 8 stored files into out: its length (scrape_test.c). */
+size_t make_zip(unsigned char *out, const char *const *names, const char *const *datas, int n);
 struct pp_settings;
 void parse(struct pp_settings *s, const char *text); /* pp_settings_parse of a string */
 
@@ -76,7 +78,8 @@ void test_settings_video(void);
 void test_settings_button_sounds(void);
 void test_settings_diag_logs(void);
 void test_settings_update_channel(void);
-void test_settings_psp_emulator(void);
+void test_settings_emulators(void);
+void test_emulators(void);
 void test_settings_game_list(void);
 void test_settings_menu_controls(void);
 void test_settings_tap_to_power(void);
@@ -90,6 +93,8 @@ void test_save_note(void);
 void test_psp_disc(void);
 void test_setnames(void);
 void test_saves_dirs(void);
+void test_loose_states(void);
+void test_state_keep(void);
 void test_options_keep(void);
 void test_idle(void);
 void test_idle_saver(void);

@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "emulators.h"
 #include "gamepic.h"
 #include "theme.h"
 
@@ -16,16 +17,12 @@ enum pp_clock { CLOCK_24 = 0, CLOCK_12 = 1, CLOCK_OFF = 2 };
 #define PP_THEME_ID_MAX 32
 #define PP_THEME_HANGAR_LIST "hangar-list"
 #define PP_THEME_HANGAR_GRID "hangar-grid"
-/* Settings > PSP emulator: "Standalone" (PPSSPP's own program, src/features/psp_sa.h; the default) or "RetroArch"
- * (PPSSPP's libretro core). An image without the program hides the row and runs PSP games in RetroArch. */
-enum pp_psp_emulator { PSP_RETROARCH = 0, PSP_STANDALONE = 1 };
 /* Settings > Update channel: which signed index Update's check over the network reads (update_screen.h): Stable (the
  * default) or Beta. Shown only where that check can run. */
 enum pp_update_channel { PP_UPDATE_STABLE = 0, PP_UPDATE_BETA = 1 };
 /* Settings > Single system mode: Off, or one system the menu opens on, its game list with no home screen. A string, so that it
  * can grow into a short list of folders. */
 #define PP_FOCUS_MAX 15
-struct pp_system;
 
 /* Three timers in a chain: screen off after screen_off_s with no key, then suspend to RAM
  * sleep_after_s later (never while on the charger), then power off once asleep for
@@ -73,7 +70,10 @@ struct pp_settings {
 	                         either way (main.c switcher_prepare) */
 	int button_sounds;    /* "Button sounds": 1 on (the default). A sound for a move, A, B and a list's end
 	                         (uisound.h); 0: the menu never opens the sound device for them */
-	int psp_emulator;     /* enum pp_psp_emulator: "PSP emulator", what runs a PSP game (psp_sa.h) */
+	/* "Emulators": the word (emulators.h) chosen for each of pp_emu_system's systems, "" for none yet: the default. One
+	 * the menu does not know is kept as it is. */
+#define PP_EMU_WORD_MAX 15
+	char emulator[PP_EMU_SYSTEMS][PP_EMU_WORD_MAX + 1];
 	int diag_choice;      /* "Diagnostic logs": -1 not chosen (the default), 0 off, 1 on; see pp_settings_diag_on */
 	int language;         /* "Language": enum pp_lang (lang.h), English by default */
 	int screensaver_s;    /* "Screensaver delay": 0 Off; 1 m, 2 m (the default), 5 m or 10 m with no key before the game
@@ -120,7 +120,7 @@ int pp_settings_parse(struct pp_settings *s, const char *text, size_t len);
 /* Resume into game adds resume_game (on | off): a file without it has On. */
 /* Recent games adds game_switcher (on | off): a file without it has On. */
 /* Button sounds add button_sounds (on | off): a file without it has On. */
-/* PSP emulator adds psp_emulator (retroarch | standalone): a file without it has Standalone. */
+/* Emulators add <system>_emulator (psp_emulator, gba_emulator: emulators.h's words), only once chosen. */
 /* Diagnostic logs add diag_logs (on | off) only once chosen. The older diagnostic_logs line is ignored: every save
  * wrote it, so it never meant a choice. */
 /* Font adds font (classic | rounded | recursive | ubuntu | departure: cellfont.h pp_font_infos' words): a file without
@@ -147,11 +147,15 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len);
 /* The rows of the Settings page that can change. */
 enum pp_setting_id {
 	SET_VOLUME, SET_BRIGHTNESS, SET_SCREEN_OFF, SET_SLEEP_AFTER, SET_SLEEP_POWEROFF, SET_POWER_BUTTON, SET_RESUME_GAME,
-	SET_GAME_SWITCHER, SET_PSP_EMULATOR, SET_CLOCK, SET_TIME_ZONE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_THEME, SET_BACKGROUND, SET_ACCENT, SET_FONT,
+	SET_GAME_SWITCHER, SET_CLOCK, SET_TIME_ZONE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_THEME, SET_BACKGROUND, SET_ACCENT, SET_FONT,
 	SET_TEXT_SIZE,
 	SET_BUTTON_SOUNDS, SET_DIAG_LOGS, SET_LANGUAGE, SET_SCREENSAVER_SOUND, SET_SCREENSAVER, SET_GAME_LIST, SET_UPDATE_CHANNEL,
-	SET_FOCUS, SET_MENU_CONTROLS, SET_TAP_TO_POWER, SET_VIDEO_DELAY, SET_GAME_PICTURE, SET_COUNT
+	SET_FOCUS, SET_MENU_CONTROLS, SET_TAP_TO_POWER, SET_VIDEO_DELAY, SET_GAME_PICTURE,
+	SET_EMULATOR, /* on the Emulators page, one a system: SET_EMULATOR + k is pp_emu_system(k)'s */
+	SET_COUNT = SET_EMULATOR + PP_EMU_SYSTEMS
 };
+/* The word chosen for a system's emulator, or "". */
+const char *pp_settings_emulator(const struct pp_settings *s, const char *system);
 /* The label and the value as shown, in the language in force (lang.h); for example "1 m". The time zone's shows its
  * offset now (tz.h); the language's is its own name. */
 const char *pp_setting_label(enum pp_setting_id id);

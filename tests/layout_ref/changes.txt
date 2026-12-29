@@ -1,35 +1,32 @@
 # What the last change of the screens altered, against the revision before it: "<frame pattern>  <areas>" a line
 # (tests/layout_compare.py --old). The next change starts this list anew.
 
-# Settings > Appearance has two more rows, Game picture and Preview video delay: wherever its list is on screen
-accents.accent*  body
-artbook-screens.appearance  body
-artbook-settings.*  body
-artbook-tabs.appearance  body
-background-*.appearance  body
-hangar-*.appearance  body
-pixel-settings.artbook-value  body
-settings-extremes.appearance  body
-settings-lists.*-taken  body
-settings-locked.*  body
-settings-no-controls.*  body
-settings-rows.appearance-*  body,foot,new
-settings-no-wifi*.appearance-*  body,foot,new
-settings-themes*  body
-settings-wifi.*-row  body
-theme-*  body
+# Settings > General has a row more, Emulators: wherever its list is on screen
+*.settings  body
+*.general  body
+about.about-row  body
+about.back  body
+focus-mode.row*  body
+focus-mode-themed.row-*  body
+games-card-question.row-*  body
+settings-extremes.lower  body
+settings-extremes.top  body
+settings-locked.sound-*  body
+settings-rows.general-*  body,foot,new
+settings-no-wifi*.general-*  body,foot,new
+settings-submenus.power-row  body
+settings-submenus.power-b  body
+settings-submenus.power-start  body
+settings-submenus.time-row  body
+settings-submenus.time-b  body
+settings-submenus.time-start  body
+settings-values.*  body
+update.back  body
+update*.row  body
 
-# Their values and choices; from Font on, the scene is on the row its frames are named after
-settings-lists.game_picture  new
-settings-lists.video_delay  new
-settings-values.*  title,body,foot,new
+# The row's page, with each system's emulator, and a system's list
+emulators.*  new
+settings-submenus.emulators-*  new
 
-# The Scraper has three more rows, 3D box, Title screen and Logo: wherever its list is on screen
-scraper.account  body
-scraper.region  body
-scraper.start  body
-scraper.video  body
-scraper-region.japan  body
-scraper-resume.resume  body
-scraper-stopped.*  body
-scraper-systems.count  body
+# The message names mGBA's file, GBA's default core
+launch-no-core.*  foot

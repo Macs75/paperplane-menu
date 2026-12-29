@@ -19,7 +19,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = ["tests/save_fetch_check.c"] + ["src/features/%s.c" % n for n in (
     "save_fetch", "names_rename", "gamescard", "port_mounts", "resume", "saves_layout", "save_note", "psp_disc")] + [
-    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "log", "chip")] + [
+    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "emulators", "log", "chip")] + [
     "src/scrape/ss_ident.c", "src/chip/rk3326/chip_rk3326.c", "src/chip/h700/chip_h700.c"]
 INC = ["-Isrc/core", "-Isrc/features", "-Isrc/chip/mainline", "-Isrc/chip/rk3326", "-Isrc/chip/h700", "-Isrc/scrape"]
 CUT = 77  # the program's exit code when PP_FETCH_STOP ended it
@@ -429,6 +429,13 @@ class TestOurs(Card):
         self.put("Roms/psx/Game.srm", GOOD["PS"])
         self.put("States/psx/Game 2.state")
         self.fetched("PS", "Roms/psx/Game.cue", "psx/Game.srm", GOOD["PS"])
+        for folder in ("", "gpSP/", "mGBA/", "arqGBA/"):
+            self.fresh()
+            self.put("Roms/gba/Game.gba")
+            self.put("Roms/gba/Game.srm", GOOD["GBA"])
+            self.put("States/gba/%sGame.state1" % folder)
+            self.fetch("GBA", "Roms/gba/Game.gba")
+            self.assertEqual(self.made, [], folder)
 
     def test_a_state_made_later_belongs_to_the_save(self):
         """Also when the other device's clock was ahead."""

@@ -6,7 +6,9 @@ Read as text, nothing compiled. Import it with this folder on sys.path.
   system_folders()        {key: its folder's name on GAMES} for every row of the table
   folder_of("PS")         one of them
   system_cores()          {key: core file name} for every row of the table that has a core
-  chip_cores("h700")      the core files that chip's systems use, each once, in list order
+  added_cores()           {key: [core file names]} of the emulators Settings offers besides the system's own core
+                          (src/core/emulators.c)
+  chip_cores("h700")      the core files that chip's systems use, the added ones too, each once, in list order
   core_less()             the rows with no core (NULL): Ports, whose entries are scripts (src/features/ports.h)
   system_ext()            {key: its first file extension} for every row of the table
 """
@@ -56,19 +58,26 @@ def system_cores():
     return {key: core for key, core in _rows().items() if core is not None}
 
 
+def added_cores():
+    own, out = system_cores(), {}
+    for key, core in re.findall(r'^\s*\{ "(\w+)",\s+"\w+",\s+"[^"]+",\s+"(\w+_libretro\.so)"', _read(os.path.join("src", "core", "emulators.c")), re.M):
+        if core != own[key]:
+            out.setdefault(key, []).append(core)
+    return out
+
+
 def core_less():
     return [key for key, core in _rows().items() if core is None]
 
 
 def chip_cores(chip):
-    cores, out, none = system_cores(), [], core_less()
+    cores, out, none, added = system_cores(), [], core_less(), added_cores()
     for s in chip_systems(chip):
         if s in none:
             continue
         if s not in cores:
             raise SystemExit(f"src/core/systems.h: {s} in the {chip} list has no row in src/core/systems.c")
-        if cores[s] not in out:
-            out.append(cores[s])
+        out += [c for c in [cores[s]] + added.get(s, []) if c not in out]
     return out
 
 

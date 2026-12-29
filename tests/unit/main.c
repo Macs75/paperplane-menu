@@ -21,7 +21,8 @@ int main(void)
 	test_settings_screensaver();
 	test_settings_video();
 	test_settings_button_sounds();
-	test_settings_psp_emulator();
+	test_settings_emulators();
+	test_emulators();
 	test_settings_game_list();
 	test_settings_menu_controls();
 	test_settings_tap_to_power();
@@ -37,6 +38,8 @@ int main(void)
 	test_psp_disc();
 	test_setnames();
 	test_saves_dirs();
+	test_loose_states();
+	test_state_keep();
 	test_options_keep();
 	test_idle();
 	test_idle_saver();

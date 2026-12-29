@@ -353,7 +353,7 @@ static void *session_main(void *arg)
 		}
 		/* gone from the card, a system this device lacks or one not shown: left out here, kept in the file */
 		if (!sys || stat(e->rom, &st) != 0) continue;
-		if (s->game && !strcasecmp(e->rom, s->items[0].e.rom)) continue; /* the paused game's own older entry */
+		if (s->game && pp_recent_same(e->rom, s->items[0].e.rom)) continue; /* the paused game's own older entry */
 		struct sw_item *it = &s->items[n++];
 		it->e = *e;
 		it->sys = sys;

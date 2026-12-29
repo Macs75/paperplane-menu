@@ -16,12 +16,33 @@ static void entry(struct pp_recent_entry *e, int i, int with_state)
 	e->played_at = 1794571200 + i;
 }
 
+/* A game's path in another case is its own only where the file system has no case. */
+static void check_same(void)
+{
+	char a[300], b[300], cmd[400];
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-recent-%d", (int)getpid());
+	mkdir(g_dir, 0755);
+	puts_("Game.gba", "one");
+	snprintf(a, sizeof a, "%s/Game.gba", g_dir);
+	snprintf(b, sizeof b, "%s/game.gba", g_dir);
+	const int no_case = access(b, F_OK) == 0;
+	CHECK_EQ(pp_recent_same(a, b), no_case);
+	puts_("game.gba", "two");
+	CHECK_EQ(pp_recent_same(a, b), no_case);
+	CHECK(pp_recent_same(a, a));
+	CHECK(pp_recent_same("/none/Game.gba", "/none/game.gba")); /* a card that is not in */
+	CHECK(!pp_recent_same("/none/Game.gba", "/none/Game 2.gba"));
+	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+	if (system(cmd) != 0) fprintf(stderr, "cleanup of %s failed\n", g_dir);
+}
+
 /* The setting, the file's format, add, remove and the limit (src/features/recent.h). */
 void test_recent(void)
 {
-	static char buf[PP_RECENT_MAX * 8700 + 64];
+	static char buf[PP_RECENT_MAX * 8800 + 64];
 	struct pp_settings s, t;
 	char v[64];
+	check_same();
 	pp_settings_defaults(&s);
 	CHECK_EQ(s.game_switcher, 1); /* On by default */
 	parse(&s, "volume=3\nresume_game=off\n"); /* a file from before: On */
@@ -81,22 +102,41 @@ void test_recent(void)
 	snprintf(buf, sizeof buf, "version=1\ngame=/r/a\nsystem=GBA\nstate=none\nframe=none\nstates=yes\nplayed_at=1\n");
 	CHECK_EQ(pp_recent_parse(&g_m, buf, strlen(buf)), 0);
 	CHECK_EQ(g_m.n, 0);
-	/* A state standalone PPSSPP wrote: its line after the frame's, read back; any other value: the entry left out. */
-	g_l.e[1].standalone = 1;
+	/* What wrote the state: a line after the frame's, but for the core with the states of before; another system's or an
+	 * unknown word: the entry left out. */
+	const struct pp_emulator *const sa = pp_emu_find("PSP", "standalone"), *const mgba = pp_emu_find("GBA", "mgba"),
+	                         *const gpsp = pp_emu_find("GBA", "gpsp");
+	CHECK(sa && mgba && gpsp);
+	g_l.e[0].emu = gpsp;
+	g_l.e[1].emu = mgba;
 	n = pp_recent_format(&g_l, buf, sizeof buf);
-	CHECK(strstr(buf, "state=none\nframe=none\nemulator=standalone\nplayed_at=1794571202\n") != NULL);
+	CHECK(strstr(buf, "state=none\nframe=none\nemulator=mgba\nplayed_at=1794571202\n") != NULL);
 	CHECK_EQ(pp_recent_parse(&g_m, buf, (size_t)n), 0);
 	CHECK_EQ(g_m.n, 2);
-	CHECK_EQ(g_m.e[0].standalone, 0);
-	CHECK_EQ(g_m.e[1].standalone, 1);
-	g_l.e[1].standalone = 0;
+	CHECK(g_m.e[0].emu == gpsp);
+	CHECK(!strstr(buf, "gpsp"));
+	CHECK(g_m.e[1].emu == mgba);
+	g_l.e[1].emu = NULL;
 	snprintf(want, sizeof want, "version=1\ngame=/r/a\nsystem=PSP\nstate=/s/a\nframe=none\nemulator=other\nplayed_at=1\n"
 	         "game=/r/b\nsystem=PSP\nstate=/s/b\nframe=none\nemulator=standalone\nemulator=standalone\nplayed_at=1\n"
+	         "game=/r/d\nsystem=GBA\nstate=/s/d\nframe=none\nemulator=standalone\nplayed_at=1\n"
+	         "game=/r/e\nsystem=PSP\nstate=/s/e\nframe=none\nplayed_at=1\n"
+	         "game=/r/f\nsystem=PS\nstate=/s/f\nframe=none\nplayed_at=1\n"
 	         "game=/r/c\nsystem=PSP\nstate=/s/c\nframe=none\nplayed_at=1\nemulator=standalone\n");
 	CHECK_EQ(pp_recent_parse(&g_m, want, strlen(want)), 0);
-	CHECK_EQ(g_m.n, 1);
-	CHECK_STR(g_m.e[0].rom, "/r/c");
-	CHECK_EQ(g_m.e[0].standalone, 1);
+	CHECK_EQ(g_m.n, 3);
+	CHECK(g_m.e[0].emu == pp_emu_find("PSP", "retroarch")); /* as before there was a choice */
+	CHECK(g_m.e[1].emu == NULL);
+	CHECK_STR(g_m.e[2].rom, "/r/c");
+	CHECK(g_m.e[2].emu == sa);
+	/* The core's build with the state. */
+	snprintf(g_l.e[0].core_id, sizeof g_l.e[0].core_id, "build:0123abcd");
+	n = pp_recent_format(&g_l, buf, sizeof buf);
+	CHECK(strstr(buf, "\ncore_id=build:0123abcd\nplayed_at=1794571201\n") != NULL);
+	CHECK_EQ(pp_recent_parse(&g_m, buf, (size_t)n), 0);
+	CHECK_STR(g_m.e[0].core_id, "build:0123abcd");
+	CHECK_STR(g_m.e[1].core_id, "");
+	g_l.e[0].core_id[0] = 0;
 	/* The name the lists show, where it is not the file's: its line, read back. */
 	snprintf(g_l.e[1].title, sizeof g_l.e[1].title, "Star = 2");
 	n = pp_recent_format(&g_l, buf, sizeof buf);

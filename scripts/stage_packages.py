@@ -36,11 +36,13 @@ CORES = [("gpsp_libretro.so", "libretro-gpsp"), ("gambatte_libretro.so", "libret
          ("potator_libretro.so", "libretro-potator"), ("fbneo_libretro.so", "libretro-fbneo"),
          ("stella_libretro.so", "libretro-stella"), ("handy_libretro.so", "libretro-handy"),
          ("parallel_n64_libretro.so", "libretro-parallel-n64"), ("flycastvl_libretro.so", "libretro-flycastvl"),
-         ("ppsspp_libretro.so", "libretro-ppsspp")]
+         ("ppsspp_libretro.so", "libretro-ppsspp"), ("arq_gba_libretro.so", "libretro-arqgba"),
+         ("arq_snes_libretro.so", "libretro-arqsnes"), ("mednafen_supafaust_libretro.so", "libretro-supafaust")]
 CORE_ORDER = [f for f, _ in CORES]
 CORE_PACKAGE = dict(CORES)
 # The name each core gives RetroArch (retro_get_system_info's library_name): RetroArch looks for the core's own
-# shader preset, overrides and remaps in a folder of that name. tests/run_core_names.sh loads every packed core and
+# shader preset, overrides and remaps in a folder of that name, and the menu keeps the core's states in one
+# (src/core/emulators.c has the same table). tests/run_core_names.sh loads every packed core and
 # checks this table.
 CORE_LIBRARY_NAME = {"gpsp_libretro.so": "gpSP", "gambatte_libretro.so": "Gambatte", "fceumm_libretro.so": "FCEUmm",
                      "snes9x_libretro.so": "Snes9x", "pcsx_rearmed_libretro.so": "PCSX-ReARMed",
@@ -50,7 +52,8 @@ CORE_LIBRARY_NAME = {"gpsp_libretro.so": "gpSP", "gambatte_libretro.so": "Gambat
                      "mednafen_wswan_libretro.so": "Beetle WonderSwan", "potator_libretro.so": "Potator",
                      "fbneo_libretro.so": "FinalBurn Neo", "stella_libretro.so": "Stella", "handy_libretro.so": "Handy",
                      "parallel_n64_libretro.so": "ParaLLEl N64", "flycastvl_libretro.so": "Flycast",
-                     "ppsspp_libretro.so": "PPSSPP"}
+                     "ppsspp_libretro.so": "PPSSPP", "arq_gba_libretro.so": "arqGBA",
+                     "arq_snes_libretro.so": "arqSNES", "mednafen_supafaust_libretro.so": "Beetle Supafaust"}
 # A core's files for the image's system folder, from its package: the archive, staged into the chip's SYSTEM_OUT, whose
 # files the packer puts under system/ (/frontend/paperplane/system on the image). FinalBurn Neo's: its sets' names and
 # high score file (the menu's setnames.c, main.c hiscore_file); PPSSPP's: RetroArch's system folder for PSP (systems.c

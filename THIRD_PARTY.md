@@ -81,6 +81,9 @@ stay on that user's card. None of them is part of PaperPlane, its images or its 
 | PCSX ReARMed | GPL-2.0 | https://github.com/libretro/pcsx_rearmed |
 | PicoDrive | PicoDrive licence, non-commercial | https://github.com/irixxxx/picodrive |
 | mGBA | MPL-2.0 | https://github.com/libretro/mgba |
+| arqGBA, with its Arqulators submodule | GPL-2.0-or-later; parts MPL-2.0 (mGBA), MIT, zlib | https://github.com/Arqulation/arqGBA |
+| Supafaust (Beetle Supafaust) | GPL-2.0-or-later | https://github.com/libretro/supafaust |
+| arqSNES, with its Arqulators submodule | GPL-2.0-or-later; parts ISC (ares), MIT, zlib | https://github.com/Arqulation/arqSNES |
 | Beetle PCE Fast | GPL-2.0-or-later | https://github.com/libretro/beetle-pce-fast-libretro |
 | RACE | GPL-2.0-or-later | https://github.com/libretro/race |
 | fake-08 | MIT | https://github.com/jtothebell/fake-08 |

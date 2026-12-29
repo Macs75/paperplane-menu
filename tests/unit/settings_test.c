@@ -5,6 +5,7 @@
 #include "idle.h"
 #include "lang.h"
 #include "cellfont.h"
+#include "emulators.h"
 #include "settings.h"
 #include "systems.h"
 #include "theme.h"
@@ -36,7 +37,7 @@ void test_settings(void)
 	int n = pp_settings_format(&s, buf, sizeof buf);
 	CHECK_STR(buf, "volume=0\nbrightness=3\nscreen_off_s=60\nsleep_after_s=900\nsleep_poweroff_s=0\npower_button=off\n"
 	               "clock=12\ntime_zone=Asia/Kolkata\ngame_video=on\ngame_video_audio=on\ntheme=hangar-list\n"
-	               "background=theme\naccent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\npsp_emulator=standalone\n"
+	               "background=theme\naccent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\nbutton_sounds=on\n"
 	               "language=en\nscreensaver_s=120\nscreensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n");
 	pp_settings_defaults(&t);
 	pp_settings_parse(&t, buf, (size_t)n);
@@ -279,7 +280,7 @@ void test_settings_view_accent(void)
 	int n = pp_settings_format(&s, buf, sizeof buf);
 	CHECK(n > 0 && !strncmp(buf, older, strlen(older)));
 	CHECK_STR(buf + strlen(older), "theme=hangar-list\nbackground=theme\naccent=theme\nfont=theme\ntext_size=normal\nresume_game=on\ngame_switcher=on\n"
-	                               "button_sounds=on\npsp_emulator=standalone\nlanguage=en\nscreensaver_s=120\n"
+	                               "button_sounds=on\nlanguage=en\nscreensaver_s=120\n"
 	                               "screensaver_sound=0\nbt_volume=10\nupdate_channel=stable\nfocus=off\nmenu_controls=on\ntap_to_power=on\n");
 	/* Theme and every preset and palette round trip, with the theme's own roles where it is not Hangar. */
 	static const char *const ids[] = { "hangar-list", "hangar-grid", "art-book-next", "pixel", "my-theme-2" };
@@ -607,7 +608,7 @@ void test_settings_button_sounds(void)
 void test_settings_diag_logs(void)
 {
 	struct pp_settings s, t;
-	char buf[512], v[64];
+	char buf[1024], v[64];
 	pp_settings_defaults(&s);
 	CHECK_EQ(s.diag_choice, -1);
 	CHECK_EQ(pp_settings_diag_on(&s), 0); /* Stable */
@@ -615,7 +616,7 @@ void test_settings_diag_logs(void)
 	CHECK_EQ(s.diag_choice, -1);
 	CHECK_EQ(pp_settings_diag_on(&s), 0);
 	int n = pp_settings_format(&s, buf, sizeof buf);
-	CHECK(n > 0 && !strstr(buf, "diag") && strstr(buf, "\npsp_emulator=retroarch\nlanguage=en\n"));
+	CHECK(n > 0 && !strstr(buf, "diag") && strstr(buf, "\ntap_to_power=on\npsp_emulator=retroarch\n"));
 	/* No choice: the channel decides, on the row too. */
 	s.update_channel = PP_UPDATE_BETA;
 	CHECK_EQ(pp_settings_diag_on(&s), 1);
@@ -634,7 +635,7 @@ void test_settings_diag_logs(void)
 	CHECK_EQ(pp_settings_diag_on(&s), 0);
 	pp_setting_value(&s, SET_DIAG_LOGS, v, sizeof v); CHECK_STR(v, "Off");
 	n = pp_settings_format(&s, buf, sizeof buf);
-	CHECK(n > 0 && strstr(buf, "\npsp_emulator=retroarch\ndiag_logs=off\nlanguage=en\n"));
+	CHECK(n > 0 && strstr(buf, "\nbutton_sounds=off\ndiag_logs=off\nlanguage=en\n"));
 	pp_settings_defaults(&t);
 	pp_settings_parse(&t, buf, (size_t)n);
 	CHECK(!memcmp(&s, &t, sizeof s));
@@ -647,11 +648,12 @@ void test_settings_diag_logs(void)
 	CHECK(pp_setting_step(&s, SET_DIAG_LOGS, 1)); CHECK_EQ(s.diag_choice, 0);
 	n = pp_settings_format(&s, buf, sizeof buf);
 	CHECK(n > 0 && strstr(buf, "\ndiag_logs=off\n"));
-	/* The longest file still fits the worker's buffer (worker.c save_settings: 512 bytes). */
+	/* The longest file still fits the worker's buffer (worker.c save_settings). */
 	pp_settings_defaults(&s);
-	s.sleep_after_s = 900; s.diag_choice = 1; s.psp_emulator = PSP_RETROARCH;
+	s.sleep_after_s = 900; s.diag_choice = 1;
+	for (int k = 0; k < PP_EMU_SYSTEMS; k++) pp_setting_choose(&s, SET_EMULATOR + k, 1);
 	s.time_zone = pp_zone_find("America/Argentina/Buenos_Aires") >= 0 ? pp_zone_find("America/Argentina/Buenos_Aires") : s.time_zone;
-	CHECK(pp_settings_format(&s, buf, 512) > 0);
+	CHECK(pp_settings_format(&s, buf, sizeof buf) > 0);
 }
 
 /* Settings > Update channel (update_screen.h): Stable by default and for a file without the line; the word kept through
@@ -684,40 +686,67 @@ void test_settings_update_channel(void)
 	CHECK(pp_setting_step(&s, SET_UPDATE_CHANNEL, -1)); CHECK_EQ(s.update_channel, PP_UPDATE_BETA);
 }
 
-/* Settings > PSP emulator (psp_sa.h): Standalone by default and for a file without the line; the word kept through a
- * write and a read; the row after "Recent games"; Left and Right flip it. */
-void test_settings_psp_emulator(void)
+static int every_one(const struct pp_emulator *e) { return e != NULL; }
+static int is_there(const struct pp_emulator *e) { return strcmp(e->word, "supafaust") && strcmp(e->word, "standalone"); }
+
+/* Settings > Emulators: each system's default until one is chosen, and no line in the file until then. */
+void test_settings_emulators(void)
 {
 	struct pp_settings s, t;
-	char buf[1024], v[32];
+	char buf[1024], v[32], line[64];
 	pp_settings_defaults(&s);
-	CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	parse(&s, "volume=3\nbutton_sounds=off\n"); /* a file without the line: Standalone */
-	CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	parse(&s, "psp_emulator=retroarch\n");
-	CHECK_EQ(s.psp_emulator, PSP_RETROARCH);
+	for (int k = 0; k < PP_EMU_SYSTEMS; k++) {
+		const char *system = pp_emu_system(k);
+		const enum pp_setting_id id = (enum pp_setting_id)(SET_EMULATOR + k);
+		CHECK_STR(pp_settings_emulator(&s, system), "");
+		pp_setting_value(&s, id, v, sizeof v); CHECK_STR(v, pp_emu_row(system, 0)->name);
+		CHECK(!strstr(pp_setting_label(id), "emulator") && *pp_setting_label(id));
+		CHECK(pp_settings_format(&s, buf, sizeof buf) > 0 && !strstr(buf, "_emulator"));
+		const int n = pp_setting_choices(&s, id);
+		CHECK(n > 1);
+		for (int i = 0; i < n; i++) { /* every word through a write and a read */
+			const struct pp_emulator *e = pp_emu_row(system, i);
+			pp_setting_choose(&s, id, i);
+			CHECK_STR(pp_settings_emulator(&s, system), e->word);
+			CHECK_EQ(pp_setting_choice(&s, id), i);
+			pp_setting_value(&s, id, v, sizeof v); CHECK_STR(v, e->name);
+			int len = pp_settings_format(&s, buf, sizeof buf);
+			snprintf(line, sizeof line, "\n%s_emulator=%s\n", !strcmp(system, "GBA") ? "gba" : !strcmp(system, "PSP") ? "psp" : "snes", e->word);
+			CHECK(len > 0 && strstr(buf, line));
+			pp_settings_defaults(&t);
+			pp_settings_parse(&t, buf, (size_t)len);
+			CHECK(!memcmp(&s, &t, sizeof s));
+		}
+		pp_settings_defaults(&s);
+		for (int i = 1; i <= n; i++) { /* round, back to the first */
+			CHECK(pp_setting_step(&s, id, 1));
+			CHECK_EQ(pp_setting_choice(&s, id), i % n);
+		}
+		CHECK(pp_setting_step(&s, id, -1));
+		CHECK_EQ(pp_setting_choice(&s, id), n - 1);
+		pp_settings_defaults(&s);
+	}
+	CHECK_STR(pp_settings_emulator(&s, "SGB"), "");
+	parse(&s, "psp_emulator=retroarch\n"); /* every file of a version from before has the line */
+	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
 	parse(&s, "psp_emulator=standalone\n");
-	CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	parse(&s, "psp_emulator=fast\n"); /* not a value: left as it was */
-	CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	int n = pp_settings_format(&s, buf, sizeof buf);
-	CHECK(n > 0 && strstr(buf, "\nbutton_sounds=off\npsp_emulator=standalone\n"));
-	pp_settings_defaults(&t);
-	pp_settings_parse(&t, buf, (size_t)n);
-	CHECK_EQ(t.psp_emulator, PSP_STANDALONE);
-	CHECK(!memcmp(&s, &t, sizeof s));
-	parse(&s, "psp_emulator=retroarch\n");
-	CHECK_EQ(s.psp_emulator, PSP_RETROARCH);
-	CHECK_STR(pp_setting_label(SET_PSP_EMULATOR), "PSP emulator");
-	CHECK_EQ(SET_PSP_EMULATOR, SET_GAME_SWITCHER + 1);
-	pp_setting_value(&s, SET_PSP_EMULATOR, v, sizeof v); CHECK_STR(v, "RetroArch");
-	CHECK(pp_setting_step(&s, SET_PSP_EMULATOR, 1)); CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	pp_setting_value(&s, SET_PSP_EMULATOR, v, sizeof v); CHECK_STR(v, "Standalone");
-	CHECK(pp_setting_step(&s, SET_PSP_EMULATOR, -1)); CHECK_EQ(s.psp_emulator, PSP_RETROARCH);
-	CHECK(pp_setting_step(&s, SET_PSP_EMULATOR, -1)); CHECK_EQ(s.psp_emulator, PSP_STANDALONE);
-	pp_settings_defaults(&t);
-	parse(&t, "volume=3\npsp_emulator=\n"); /* the line damaged: the default, as any setting's bad line */
-	CHECK_EQ(t.psp_emulator, PSP_STANDALONE);
+	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP");
+	/* A word of another version's: the default, and it stays in the file. Not a word: left as it was. */
+	parse(&s, "gba_emulator=newcore-2\nsnes_emulator=arqsnes\nsnes_emulator=\nsnes_emulator=a b\nsnes_emulator=waytoolongtobeaword\n");
+	pp_setting_value(&s, SET_EMULATOR, v, sizeof v); CHECK_STR(v, "mGBA");
+	CHECK(pp_settings_format(&s, buf, sizeof buf) > 0 && strstr(buf, "\ngba_emulator=newcore-2\nsnes_emulator=arqsnes\n"));
+	CHECK(pp_setting_step(&s, SET_EMULATOR, 1));
+	pp_setting_value(&s, SET_EMULATOR, v, sizeof v); CHECK_STR(v, "gpSP");
+	/* Only what the image has is offered. */
+	pp_emu_look(is_there);
+	CHECK_EQ(pp_setting_choices(&s, SET_EMULATOR + 1), 2);
+	pp_setting_value(&s, SET_EMULATOR + 1, v, sizeof v); CHECK_STR(v, "arqSNES");
+	CHECK(pp_setting_step(&s, SET_EMULATOR + 1, 1));
+	CHECK_STR(pp_settings_emulator(&s, "SNES"), "snes9x");
+	CHECK_EQ(pp_setting_choices(&s, SET_EMULATOR + 2), 1);
+	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
+	CHECK_STR(pp_settings_emulator(&s, "PSP"), "standalone"); /* kept for an image with it */
+	pp_emu_look(every_one);
 }
 
 /* Sleep delay while Screen off delay is Never: shown as a dimmed Never and not stepped, its own value kept for when

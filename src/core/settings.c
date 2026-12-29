@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* PaperPlane menu: settings. */
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include <time.h>
 
 #include "cellfont.h"
+#include "emulators.h"
 #include "lang.h"
 #include "settings.h"
 #include "systems.h"
@@ -59,7 +61,6 @@ void pp_settings_defaults(struct pp_settings *s)
 	s->button_sounds = 1;
 	s->menu_controls = 1;
 	s->tap_to_power = 1;
-	s->psp_emulator = PSP_STANDALONE;
 	s->diag_choice = -1;
 	s->language = PP_LANG_EN;
 	s->screensaver_s = 120;
@@ -97,6 +98,26 @@ static int is_word(const char *v, const char *w)
 	v += n;
 	while (*v == ' ' || *v == '\t' || *v == '\r') v++;
 	return *v == 0;
+}
+
+static void set_emulator(struct pp_settings *s, int k, const char *word, size_t n)
+{
+	memset(s->emulator[k], 0, sizeof s->emulator[k]); /* settings compare whole (tests) */
+	memcpy(s->emulator[k], word, n);
+}
+
+/* 1 for a line "<system>_emulator". */
+static int emulator_line(struct pp_settings *s, const char *key, const char *v)
+{
+	size_t n = 0;
+	for (int k = 0; k < PP_EMU_SYSTEMS; k++) {
+		const size_t len = strlen(pp_emu_system(k));
+		if (strncasecmp(key, pp_emu_system(k), len) || strcmp(key + len, "_emulator")) continue;
+		while ((v[n] >= 'a' && v[n] <= 'z') || (v[n] >= '0' && v[n] <= '9') || v[n] == '-') n++;
+		if (n && n <= PP_EMU_WORD_MAX && is_word(v + n, "")) set_emulator(s, k, v, n);
+		return 1;
+	}
+	return 0;
 }
 
 /* The built-in themes, in the order Settings offers them: their ids and names. The names are names, not translated, but
@@ -263,9 +284,7 @@ static int parse_line(struct pp_settings *s, char *line)
 	} else if (!strcmp(k, "diag_logs")) {
 		int b = on_off(v);
 		if (b >= 0) s->diag_choice = b;
-	} else if (!strcmp(k, "psp_emulator")) {
-		if (is_word(v, "retroarch")) s->psp_emulator = PSP_RETROARCH;
-		else if (is_word(v, "standalone")) s->psp_emulator = PSP_STANDALONE;
+	} else if (emulator_line(s, k, v)) {
 	} else if (!strcmp(k, "language")) {
 		for (int i = 0; i < PP_LANG_COUNT; i++) {
 			if (is_word(v, pp_langs[i].code)) {
@@ -327,7 +346,7 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 	int n = snprintf(out, len,
 		"volume=%d\nbrightness=%d\nscreen_off_s=%d\nsleep_after_s=%d\nsleep_poweroff_s=%d\npower_button=%s\n"
 		"clock=%s\ntime_zone=%s\ngame_video=%s\ngame_video_audio=%s\ntheme=%s\nbackground=%s\naccent=%s\nfont=%s\ntext_size=%s\nresume_game=%s\n"
-		"game_switcher=%s\nbutton_sounds=%s\npsp_emulator=%s\n%s%s%slanguage=%s\nscreensaver_s=%d\n"
+		"game_switcher=%s\nbutton_sounds=%s\n%s%s%slanguage=%s\nscreensaver_s=%d\n"
 		"screensaver_sound=%d\n%s%s%sbt_volume=%d\nupdate_channel=%s\nfocus=%s\nmenu_controls=%s\ntap_to_power=%s\n",
 		s->volume, s->brightness, s->screen_off_s, s->sleep_after_s, s->sleep_poweroff_s,
 		s->power_button == PWR_OFF_NOW ? "off" : "ask", clock[s->clock >= 0 && s->clock <= 2 ? s->clock : 0],
@@ -336,7 +355,6 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 		bg >= 0 && bg < PP_BG_COUNT ? pp_palettes[bg].key : "theme", ac >= 0 && ac < PP_ACCENT_COUNT ? pp_accents[ac].key : "theme",
 		font >= 0 && font < PP_FONT_COUNT ? pp_font_infos[font].word : "theme", s->text_size == 1 ? "large" : "normal", s->resume_game ? "on" : "off",
 		s->game_switcher ? "on" : "off", s->button_sounds ? "on" : "off",
-		s->psp_emulator == PSP_STANDALONE ? "standalone" : "retroarch",
 		s->diag_choice >= 0 ? "diag_logs=" : "", s->diag_choice < 0 ? "" : s->diag_choice ? "on" : "off",
 		s->diag_choice >= 0 ? "\n" : "",
 		pp_langs[s->language >= 0 && s->language < PP_LANG_COUNT ? s->language : PP_LANG_EN].code, s->screensaver_s,
@@ -348,6 +366,13 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 	if (s->video_delay_ms != PP_VIDEO_DELAY_DEFAULT) n += snprintf(out + n, len - (size_t)n, "video_delay_ms=%d\n", s->video_delay_ms);
 	if (s->game_picture > GP_BOXART && s->game_picture < GP_COUNT && (size_t)n < len)
 		n += snprintf(out + n, len - (size_t)n, "game_picture=%s\n", gp_words[s->game_picture]);
+	for (int k = 0; k < PP_EMU_SYSTEMS && (size_t)n < len; k++) {
+		char system[16];
+		size_t i = 0;
+		if (!s->emulator[k][0]) continue;
+		for (const char *p = pp_emu_system(k); p[i] && i < sizeof system - 1; i++) system[i] = (char)tolower((unsigned char)p[i]);
+		n += snprintf(out + n, len - (size_t)n, "%.*s_emulator=%s\n", (int)i, system, s->emulator[k]);
+	}
 	if ((size_t)n >= len) return -1;
 	/* The theme's own roles and body font, once known, for a theme other than Hangar. */
 	if (!pp_theme_is_hangar(s->theme) && s->theme_roles_ok) {
@@ -365,12 +390,11 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 /* The labels Settings shows, by pp_setting_id. */
 const char *pp_setting_label(enum pp_setting_id id)
 {
-	static const char *const labels[SET_COUNT] = {
+	static const char *const labels[SET_EMULATOR] = {
 		N_("Volume"), N_("Brightness"), N_("Screen off delay"), N_("Sleep delay"), N_("Power off delay"),
 		N_("Power button (hold)"),
 		/* Resume into game (resume.h). */
 		N_("Resume game"), N_("Recent games"),
-		N_("PSP emulator"),
 		N_("Clock"), N_("Time zone"),
 		N_("Show preview video"), N_("Play preview audio"),
 		N_("Theme"), N_("Background"), N_("Accent colour"), N_("Font"),
@@ -386,7 +410,10 @@ const char *pp_setting_label(enum pp_setting_id id)
 		N_("Tap to power"),
 		N_("Preview video delay"), N_("Game picture"),
 	};
-	return id < SET_COUNT ? pp_tr(labels[id]) : "";
+	if (id < SET_EMULATOR) return pp_tr(labels[id]);
+	for (int i = 0; id < SET_COUNT && i < pp_system_count; i++)
+		if (!strcmp(pp_systems[i].key, pp_emu_system(id - SET_EMULATOR))) return pp_systems[i].title;
+	return "";
 }
 
 int pp_theme_is_builtin(const char *id) { return builtin(id) >= 0; }
@@ -503,6 +530,8 @@ int pp_setting_locked(const struct pp_settings *s, enum pp_setting_id id)
 	}
 }
 
+static int is_emulator(enum pp_setting_id id) { return id >= SET_EMULATOR && id < SET_COUNT; }
+
 static int g_volume_bt; /* pp_settings_volume_bt */
 void pp_settings_volume_bt(int bt) { g_volume_bt = bt != 0; }
 
@@ -531,7 +560,6 @@ void pp_setting_value(const struct pp_settings *s, enum pp_setting_id id, char *
 	case SET_CLOCK: snprintf(out, len, "%s", s->clock == CLOCK_12 ? T("12-hour") : s->clock == CLOCK_OFF ? T("Off") : T("24-hour")); break;
 	case SET_RESUME_GAME: snprintf(out, len, "%s", s->resume_game ? T("On") : T("Off")); break;
 	case SET_GAME_SWITCHER: snprintf(out, len, "%s", s->game_switcher ? T("On") : T("Off")); break;
-	case SET_PSP_EMULATOR: snprintf(out, len, "%s", s->psp_emulator == PSP_STANDALONE ? T("Standalone") : "RetroArch"); break;
 	case SET_BUTTON_SOUNDS: snprintf(out, len, "%s", s->button_sounds ? T("On") : T("Off")); break;
 	case SET_SCREENSAVER_SOUND:
 		if (s->screensaver_sound) snprintf(out, len, "%d", s->screensaver_sound);
@@ -585,7 +613,10 @@ void pp_setting_value(const struct pp_settings *s, enum pp_setting_id id, char *
 		else snprintf(out, len, "%s", o);
 		break;
 	}
-	default: snprintf(out, len, "?");
+	default: {
+		const struct pp_emulator *e = is_emulator(id) ? pp_emu_offer(pp_emu_system(id - SET_EMULATOR), pp_setting_choice(s, id)) : NULL;
+		snprintf(out, len, "%s", e ? e->name : "?");
+	}
 	}
 }
 
@@ -635,7 +666,6 @@ static int *word_of(struct pp_settings *s, enum pp_setting_id id, int *n, int *f
 	*first = 0;
 	switch (id) {
 	case SET_POWER_BUTTON: return &s->power_button;
-	case SET_PSP_EMULATOR: return &s->psp_emulator;
 	case SET_UPDATE_CHANNEL: return &s->update_channel;
 	case SET_TEXT_SIZE: return &s->text_size;
 	case SET_CLOCK: *n = 3; return &s->clock;
@@ -658,6 +688,7 @@ int pp_setting_choices(const struct pp_settings *s, enum pp_setting_id id)
 	if (id == SET_THEME) return pp_theme_count();
 	if (id == SET_GAME_LIST) return 2;
 	if (id == SET_FOCUS) return pp_system_count + 1;
+	if (is_emulator(id)) return pp_emu_offers(pp_emu_system(id - SET_EMULATOR));
 	return delay_steps((struct pp_settings *)s, id, &v, &n) || word_of((struct pp_settings *)s, id, &n, &first) ? n : 0;
 }
 
@@ -676,6 +707,12 @@ int pp_setting_choice(const struct pp_settings *s, enum pp_setting_id id)
 		const struct pp_system *sys = pp_focus_system(s);
 		return sys ? (int)(sys - pp_systems) + 1 : 0;
 	}
+	if (is_emulator(id)) {
+		const struct pp_emulator *e;
+		for (int i = 0; (e = pp_emu_offer(pp_emu_system(id - SET_EMULATOR), i)); i++)
+			if (!strcmp(e->word, s->emulator[id - SET_EMULATOR])) return i;
+		return 0; /* the default */
+	}
 	for (int i = 0; id == SET_THEME && i < pp_theme_count(); i++)
 		if (!strcmp(pp_theme_at(i), pp_theme_shown(s))) at = i;
 	return at;
@@ -690,6 +727,17 @@ void pp_setting_choose(struct pp_settings *s, enum pp_setting_id id, int i)
 	else if (id == SET_GAME_LIST) s->game_list = i;
 	else if (id == SET_FOCUS) pp_settings_set_focus(s, i ? pp_systems[i - 1].key : "");
 	else if (id == SET_THEME) pp_settings_set_theme(s, pp_theme_at(i));
+	else if (is_emulator(id)) {
+		const struct pp_emulator *e = pp_emu_offer(pp_emu_system(id - SET_EMULATOR), i);
+		if (e) set_emulator(s, id - SET_EMULATOR, e->word, strlen(e->word));
+	}
+}
+
+const char *pp_settings_emulator(const struct pp_settings *s, const char *system)
+{
+	for (int k = 0; k < PP_EMU_SYSTEMS; k++)
+		if (!strcmp(pp_emu_system(k), system)) return s->emulator[k];
+	return "";
 }
 
 int pp_setting_step(struct pp_settings *s, enum pp_setting_id id, int dir)

@@ -594,12 +594,13 @@ class TestSettingsRows(Ports, WifiBase):
     the time, file transfer and the PortMaster installer: "Install PortMaster" after File transfer while PortMaster.sh is
     missing."""
     WITH_PM = ["tab-general", "volume", "brightness", "time", "power", "button-sounds", "screensaver", "screensaver-sound",
-               "resume-game", "game-switcher", "focus", "diag-logs", "about",
+               "resume-game", "game-switcher", "focus", "emulators", "diag-logs", "about",
                "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-picture", "game-video", "game-video-audio", "video-delay", "menu-controls",
                "tab-network", "wifi",
                "tab-apps", "files", "xfer", "portmaster", "ra-menu", "ra-reset", "input-test",
                "page-power", "screen-off", "sleep-after", "auto-off", "power-button",
-               "page-time", "clock", "time-zone", "time-auto", "language"]
+               "page-time", "clock", "time-zone", "time-auto", "language",
+               "page-emulators", "emulator-gba", "emulator-snes"]
 
     def rows(self, extra=None, rtc1=True):
         if rtc1:  # Power off delay's wake alarm (sleep_h700.c pp_autopoweroff_available)

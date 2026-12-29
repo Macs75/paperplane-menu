@@ -143,6 +143,21 @@ void test_folders_read(void)
 	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 0);
 	snprintf(p, sizeof p, "%s/Roms/PS/None.cue", g_dir);
 	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 0);
+	/* A state too, and one that went into its core's folder: from either name, in one step or two. */
+	puts_("States/psx/C.state.auto", "");
+	snprintf(p, sizeof p, "%s/States/PS/C.state.auto", g_dir);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 1);
+	snprintf(want, sizeof want, "%s/States/psx/C.state.auto", g_dir); CHECK_STR(p, want);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 0);
+	unlink(p);
+	puts_("States/psx/PCSX-ReARMed/C.state.auto", "");
+	snprintf(want, sizeof want, "%s/States/psx/PCSX-ReARMed/C.state.auto", g_dir);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 1); CHECK_STR(p, want);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 0);
+	snprintf(p, sizeof p, "%s/States/PS/C.state.auto", g_dir);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 1); CHECK_STR(p, want);
+	unlink(p);
+	CHECK_EQ(pp_path_follow(g_dir, p, sizeof p), 0);
 	clean();
 	rmdir(g_dir);
 	memcpy(g_dir, before, sizeof g_dir);

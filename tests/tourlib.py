@@ -552,7 +552,7 @@ class Card:
     def tabs(self):
         """Settings' tabs shown and their rows, in order (src/core/ui.c g_tab_rows, row_shown)."""
         general = ["volume", "brightness", "time", "power", "button_sounds", "screensaver", "screensaver_sound", "resume_game",
-                   "game_switcher", "focus"] + (["card"] if self.card_on else []) + ["diag_logs"] + \
+                   "game_switcher", "focus", "emulators"] + (["card"] if self.card_on else []) + ["diag_logs"] + \
                   (["update_channel"] if self.update_on and self.wifi_on and self.curl_found() else []) + \
                   (["update"] if self.update_on else []) + ["about"]
         t = [("general", general), ("appearance", ["theme", "background", "accent", "font", "text_size", "game_picture", "game_video", "game_video_audio", "video_delay", "menu_controls"])]
@@ -567,7 +567,8 @@ class Card:
     def pages(self):
         """General's submenus and their rows, in order: {the row that opens it: its rows}."""
         return {"power": ["screen_off", "sleep_after", "auto_off", "power_button"] + (["tap_to_power"] if self.h700 else []),
-                "time": ["clock", "time_zone"] + (["time_auto"] if self.time_on else []) + ["language"]}
+                "time": ["clock", "time_zone"] + (["time_auto"] if self.time_on else []) + ["language"],
+                "emulators": ["emulator_gba", "emulator_snes"]}
 
     def curl_found(self):
         """The menu finds curl (update_screen.c online_possible): the scene's stand-in, else the host's own

@@ -29,6 +29,7 @@
 #include "hotkeys.h"
 #include "platform.h"
 #include "psp_sa.h"
+#include "emulators.h"
 #include "recent.h"
 #include "theme.h"
 #include "themes_dir.h"
@@ -46,6 +47,7 @@
 #include "ports.h"
 #include "gamescard.h"
 #include "names_rename.h"
+#include "saves_layout.h"
 #include "netapps.h"
 
 struct pp_startup pp_startup;
@@ -832,15 +834,42 @@ void pp_resume_screen_drop(void)
 	pthread_mutex_unlock(&g_scr_m);
 }
 
-/* The core a launch of sys uses: main.c find_core's rule (GAMES/PaperPlane/dev/cores first with pp_dev=1). */
-static void resume_core_path(const char *root, const struct pp_system *sys, char *out, size_t len)
+int pp_emu_program(const struct pp_system *sys, const struct pp_emulator *emu, char *out, size_t len)
 {
 	struct stat st;
-	if (pp_startup.dev) {
-		snprintf(out, len, "%s/PaperPlane/dev/cores/%s", root, sys->core);
-		if (stat(out, &st) == 0) return;
+	if (pp_emu_standalone(emu)) {
+		pp_psp_sa_program(out, len);
+		return pp_psp_sa_available() ? 0 : -1;
 	}
-	snprintf(out, len, "%s/%s", pp_env("PP_CORES", "/frontend/paperplane/cores"), sys->core);
+	const char *core = emu ? emu->core : sys->core;
+	if (!core) return -1;
+	if (pp_startup.dev) {
+		snprintf(out, len, "%s/PaperPlane/dev/cores/%s", pp_games_root(), core);
+		if (stat(out, &st) == 0) return 0;
+	}
+	snprintf(out, len, "%s/%s", pp_env("PP_CORES", "/frontend/paperplane/cores"), core);
+	return stat(out, &st) == 0 ? 0 : -1;
+}
+
+/* The emulator of sys whose program is at path, into *emu. 0, or -1: none of them now. */
+static int emu_of_program(const struct pp_system *sys, const char *path, const struct pp_emulator **emu)
+{
+	char own[700];
+	*emu = pp_emu_row(sys->key, 0);
+	for (int i = 1;; i++) {
+		if (pp_emu_program(sys, *emu, own, sizeof own) == 0 && !strcmp(own, path)) return 0;
+		if (!*emu || !(*emu = pp_emu_row(sys->key, i))) return -1;
+	}
+}
+
+void pp_worker_keep_resume_state(const char *root, const struct pp_system *sys, const struct pp_emulator *emu, const char *rom)
+{
+	static char state[600], own[4700];
+	snprintf(state, sizeof state, "%s/" PP_RESUME_STATE, root);
+	if (access(state, F_OK) != 0) return;
+	const int r = pp_exit_state_path(root, sys, emu, rom, own, sizeof own) == 0 ? pp_state_keep(state, own) : -1;
+	if (r == 1) unlink(state);
+	pp_log_event("state_kept", "system=%s result=%s", sys->key, !r ? "kept" : r == 1 ? "older" : "failed");
 }
 
 static int resume_marker(const char *root)
@@ -855,9 +884,10 @@ static int resume_marker(const char *root)
 static int resume_check(const char *root)
 {
 	uint64_t t0 = pp_now_ms();
-	char marker[600], state[600], screen[600], text[RESUME_TEXT_MAX], core[700], id[80];
+	char marker[600], state[600], screen[600], text[RESUME_TEXT_MAX], id[80];
 	struct pp_resume *r = &pp_startup.resume_game;
 	const struct pp_system *sys = NULL;
+	const struct pp_emulator *emu = NULL;
 	const char *why = NULL;
 	struct stat st;
 	long long size;
@@ -881,14 +911,10 @@ static int resume_check(const char *root)
 	if (!why && (stat(r->rom, &st) != 0 || !S_ISREG(st.st_mode) || (long long)st.st_size != r->rom_size ||
 	             (long long)st.st_mtime != r->rom_mtime))
 		why = "game";
-	if (!why) {
-		resume_core_path(root, sys, core, sizeof core);
-		/* A state standalone PPSSPP wrote: its program is the core (psp_sa.h; resumed there, whatever the setting). */
-		if (!strcmp(sys->key, "PSP") && pp_psp_sa_is_program(r->core)) pp_psp_sa_program(core, sizeof core);
-		if (strcmp(core, r->core) || pp_resume_core_id(core, &size, id, sizeof id) != 0 || size != r->core_size ||
-		    strcmp(id, r->core_id))
-			why = "core";
-	}
+	/* Any of the system's emulators, whatever the setting: the state resumes in the one that wrote it. */
+	if (!why && (emu_of_program(sys, r->core, &emu) != 0 || pp_resume_core_id(r->core, &size, id, sizeof id) != 0 ||
+	             size != r->core_size || strcmp(id, r->core_id)))
+		why = "core";
 	if (!why && r->has_state && (stat(state, &st) != 0 || (long long)st.st_size != r->state_size)) why = "state";
 	/* A game of another card: the place in it is kept for that card's return. */
 	if ((!why || !strcmp(why, "game")) && r->card != pp_gc_card()) {
@@ -916,6 +942,7 @@ static int resume_check(const char *root)
 		return 0;
 	}
 	pp_startup.resume_sys = sys;
+	pp_startup.resume_emu = emu;
 	pp_startup.resume = 1;
 	pp_log_event("resume_found", "system=%s state=%s state_size=%lld why=%s saved_at=%lld ms=%llu rom=%s", r->system,
 	             r->has_state ? "game.state" : "none", r->state_size, r->why, r->saved_at,
@@ -1142,7 +1169,8 @@ static void *worker_main(void *arg)
 		if (remove_state && !pp_startup.resume_state_kept) {
 			char state[600];
 			snprintf(state, sizeof state, "%s/" PP_RESUME_STATE, root);
-			if (unlink(state) == 0) pp_log_event("resume_state_removed", NULL);
+			if (remove_state == PP_RESUME_KEEP) pp_worker_keep_resume_state(root, pp_startup.resume_sys, pp_startup.resume_emu, pp_startup.resume_game.rom);
+			else if (unlink(state) == 0) pp_log_event("resume_state_removed", NULL);
 		}
 		if (!scan) goto loop; /* the menu powers off now: its log and settings only */
 	}

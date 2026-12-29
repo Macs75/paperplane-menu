@@ -78,6 +78,8 @@
 #include "pico8_screen.h"
 #include "ports.h"
 #include "psp_sa.h"
+#include "emulators.h"
+#include "emu_pick.h"
 #include "drm_abi.h"
 #include "hdmi.h"
 #include "sleep_h700.h" /* the H700's rtc1 alarm, and the RG SP's test-only record and loop (chip.h) */
@@ -220,12 +222,12 @@ static void quick_slept(void);
 static pid_t g_game_group;
 static void game_signal(pid_t pid, int sig) { kill(g_game_group ? -g_game_group : pid, sig); }
 #define REQ_IS_PORT(r) ((r) && ((r)->sys->flags & PP_SYS_F_PORTS))
-/* A PSP game in standalone PPSSPP (psp_sa.h), set by run_game for the launch: its own process group as a port; saved,
- * resumed and moved between the panel and the TV as a RetroArch game (the same requests and results). g_load_sa: this
- * launch is standalone PPSSPP's whatever the setting: the state it loads (g_resume_load) is that emulator's (set by
- * resume_launch and launch_from_state), or it is a standalone game started again after a switch of output
- * (switch_relaunch). */
-static int g_game_sa, g_load_sa;
+/* What runs the game (emulators.h), set by run_game for the launch. A PSP game in standalone PPSSPP (psp_sa.h) has its own
+ * process group as a port, and is saved, resumed and moved between the panel and the TV as a RetroArch game (the same
+ * requests and results). g_load_emu: what a launch from a state (g_resume_load) runs in whatever the setting, the
+ * emulator that wrote it (resume_launch, launch_from_state), or a game started again after a switch of output, the one
+ * it ran in (switch_relaunch). */
+static const struct pp_emulator *g_game_emu, *g_load_emu;
 /* A PICO-8 game or Splore in PICO-8's own program (pico8.h), set by run_game for the launch: its own process group as a
  * port, and as a port no state: a Power hold leaves it for the menu, a plug or unplug only stops it. */
 static int g_game_p8;
@@ -1565,7 +1567,7 @@ static int g_switch_deferred;
 static int resume_load_pending(void)
 {
 	if (!g_resume_load[0] || pp_now_ms() - g_game_t_launch >= SWITCH_DEFER_MS) return 0;
-	if (g_game_sa) { /* standalone PPSSPP: $PAPERPLANE_RUN/ppsspp-resume once the load is over (its patch 0008) */
+	if (pp_emu_standalone(g_game_emu)) { /* standalone PPSSPP: $PAPERPLANE_RUN/ppsspp-resume once the load is over (its patch 0008) */
 		char path[640];
 		snprintf(path, sizeof path, "%s/ppsspp-resume", pp_env("PAPERPLANE_RUN", "/run/paperplane"));
 		return access(path, F_OK) != 0;
@@ -1583,7 +1585,7 @@ static int resume_load_pending(void)
  * "PP_TIMING ra_first_frame" (a game stopped before it has no such line, rc 143). No log: taken as started. */
 static int ra_started(void)
 {
-	if (g_game_sa) { /* standalone PPSSPP: its frame beat, written at its first frame and kept after its end (run-ppsspp.sh) */
+	if (pp_emu_standalone(g_game_emu)) { /* standalone PPSSPP: its frame beat, written at its first frame and kept after its end (run-ppsspp.sh) */
 		char path[640];
 		snprintf(path, sizeof path, "%s/ppsspp-beat", pp_env("PAPERPLANE_RUN", "/run/paperplane"));
 		return access(path, F_OK) == 0;
@@ -1726,16 +1728,10 @@ static int is_dir(const char *path)
 	return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-/* The core: GAMES/PaperPlane/dev/cores first with pp_dev=1, then the root's. */
-static int find_core(const struct pp_system *sys, char *out, size_t len)
+static int emu_there(const struct pp_system *sys, const struct pp_emulator *emu)
 {
-	struct stat st;
-	if (g_dev) {
-		snprintf(out, len, "%s/PaperPlane/dev/cores/%s", pp_games_root(), sys->core);
-		if (stat(out, &st) == 0) return 0;
-	}
-	snprintf(out, len, "%s/%s", pp_env("PP_CORES", "/frontend/paperplane/cores"), sys->core);
-	return stat(out, &st) == 0 ? 0 : -1;
+	char path[700];
+	return pp_emu_program(sys, emu, path, sizeof path) == 0;
 }
 
 /* A system's own core options, written once with what it needs. Later changes, made in RetroArch
@@ -1918,7 +1914,7 @@ static const char *write_runtime_cfg(const struct pp_launch_req *req)
 	 * game keeps retroarch.cfg's. The screenshots' folder is made for either. */
 	{
 		char saves[600], states[600];
-		if (pp_saves_dirs(pp_games_root(), sys, req ? req->rom : NULL, saves, sizeof saves, states, sizeof states) == 0)
+		if (pp_saves_dirs(pp_games_root(), sys, g_game_emu, req ? req->rom : NULL, saves, sizeof saves, states, sizeof states) == 0)
 			n += snprintf(text + n, sizeof text - (size_t)n, "savefile_directory = \"%s\"\nsavestate_directory = \"%s\"\n",
 			              saves, states);
 	}
@@ -2158,16 +2154,14 @@ static pid_t spawn_port(const struct pp_launch_req *req)
 	return pid;
 }
 
-/* This launch of a PSP game in standalone PPSSPP (psp_sa.h), on an image with the program: a launch from a state (the
- * resume boot, A on a list or on Recent games with an exit save) in the emulator that wrote it, a game started again
- * after a switch of output in the emulator it ran in, any other one (Y, a game with no state) as Settings > PSP
- * emulator says.
- * On the panel and on the TV alike. */
-static int psp_sa_wanted(const struct pp_launch_req *req)
+/* What this launch runs in: a launch from a state (the resume boot, A on a list or on Recent games with an exit save) in
+ * the emulator that wrote it, a game started again after a switch of output in the one it ran in, any other one (Y, a
+ * game with no state) in the one Settings names (emu_pick.h). */
+static const struct pp_emulator *emu_wanted(const struct pp_launch_req *req)
 {
-	if (!req || strcmp(req->sys->key, "PSP")) return 0;
-	int want = g_resume_load[0] || g_switch_launch ? g_load_sa : g_set.psp_emulator == PSP_STANDALONE;
-	return want && pp_psp_sa_available();
+	if (!req) return NULL;
+	if (g_resume_load[0] || g_switch_launch) return g_load_emu;
+	return pp_emu_pick(req->sys, pp_settings_emulator(&g_set, req->sys->key), req->rom, emu_there);
 }
 
 /* The launcher with the game, in its own process group, with the game's environment and the output's (psp_sa.h
@@ -2391,6 +2385,22 @@ static void switcher_prepare(const struct pp_launch_req *req)
 	g_sw_save = 1;
 }
 
+/* The build of emu's program now (resume.h), "" when it can't be read. */
+static void core_id(const struct pp_system *sys, const struct pp_emulator *emu, char *id, size_t len)
+{
+	char path[700];
+	long long size;
+	if (pp_emu_program(sys, emu, path, sizeof path) != 0 || pp_resume_core_id(path, &size, id, len) != 0) *id = 0;
+}
+
+/* A state that did not load: the build of the core that wrote it, and the one there is now. */
+static void load_failed_log(const char *event, const char *why, const struct pp_launch_req *req, const struct pp_emulator *emu, const char *wrote)
+{
+	char now[PP_CORE_ID_LEN];
+	core_id(req->sys, emu, now, sizeof now);
+	pp_log_event(event, "%ssystem=%s written_by=%s core=%s", why, req->sys->key, *wrote ? wrote : "unknown", *now ? now : "unknown");
+}
+
 /* After that game: RetroArch's result, and the game at the front of Recent games (recent.h). "ok" with the state as
  * big as it said: the state and the frame; "fresh" (hardcore) or "unsupported": the frame alone, the game starts
  * fresh from the list; "failed": the game's entry as it was, at the front; no result (a resume request's stop, logged
@@ -2446,7 +2456,8 @@ static int switcher_after_game(const struct pp_launch_req *req, int rc, int resu
 		else unlink(path);
 		snprintf(e.rom, sizeof e.rom, "%s", req->rom);
 		snprintf(e.system, sizeof e.system, "%s", req->sys->key);
-		e.standalone = ok && g_game_sa; /* its state is standalone PPSSPP's: A resumes it there */
+		e.emu = ok ? g_game_emu : NULL;
+		if (ok) core_id(req->sys, g_game_emu, e.core_id, sizeof e.core_id);
 		e.no_states = !strncmp(text, "unsupported ", 12);
 	}
 	keep_title(req, e.title, sizeof e.title);
@@ -3433,16 +3444,17 @@ static void run_game(const struct pp_launch_req *req)
 	const int looked = g_save_looked;
 	g_save_looked = 0; /* another game can be picked while this one runs */
 	port = req && (req->sys->flags & PP_SYS_F_PORTS);
-	const int sa = g_game_sa = psp_sa_wanted(req);
+	g_game_emu = emu_wanted(req);
+	const int sa = pp_emu_standalone(g_game_emu);
 	const int p8 = g_game_p8 = p8_wanted(req); /* PICO-8 itself (pico8.h): likewise */
 	const int own = port || sa || p8;
-	if (sa) pp_psp_sa_program(core, sizeof core); /* the resume marker's core: the program (psp_sa.h) */
 
 	if (pp_cap.readahead && !port && !p8) pp_readahead_launch_begins(); /* it reads on through the waits below, to the hand-over (readahead.h) */
-	if (req && !own && find_core(req->sys, core, sizeof core) < 0) {
+	if (req && !port && !p8 && pp_emu_program(req->sys, g_game_emu, core, sizeof core) < 0) {
 		char text[160];
-		pp_log_event("game_no_core", "system=%s core=%s", req->sys->key, req->sys->core);
-		snprintf(text, sizeof text, T("No core for this system: %s"), req->sys->core);
+		const char *file = strrchr(core, '/') ? strrchr(core, '/') + 1 : core;
+		pp_log_event("game_no_core", "system=%s core=%s", req->sys->key, file);
+		snprintf(text, sizeof text, T("No core for this system: %s"), file);
 		if (!g_resume_launch) pp_ui_banner(text);
 		return;
 	}
@@ -3597,7 +3609,7 @@ static void run_game(const struct pp_launch_req *req)
 	if (!g_sw_exit && !fade) vsync_stop();
 	g_vsync_in_game = 1;
 	g_pad_shared = 0; /* write_runtime_cfg says (a port or a standalone game: never) */
-	if (!port) pp_chv_game_prepare(req ? req->sys : NULL, sa);
+	if (!port) pp_chv_game_prepare(req ? req->sys : NULL, g_game_emu);
 	game_keys_look(req ? req->sys : NULL);
 	const char *runtime_cfg = own ? NULL : write_runtime_cfg(req);
 	if (pp_display_is_kms(g_display)) {
@@ -3879,8 +3891,9 @@ static void run_game(const struct pp_launch_req *req)
 		/* The resumed game has ended: the worker goes on with the start (no scan before a power-off), and the
 		 * state goes unless a new one has taken its place (a power-off's marker, or a stop for the output: the game
 		 * goes on from it on the new output, switch_relaunch). A state RetroArch could not load: the menu, silently. */
-		if (rc == PP_RESUME_LOAD_FAILED) pp_log_event("resume_failed", "why=load");
-		pp_worker_resume_over(!g_poweroff_after_game, !marker && !(g_switch.asked && g_switch.resume));
+		const int bad = rc == PP_RESUME_LOAD_FAILED && g_resume_load[0];
+		if (rc == PP_RESUME_LOAD_FAILED) load_failed_log("resume_failed", "why=load ", req, g_game_emu, pp_startup.resume_game.core_id);
+		pp_worker_resume_over(!g_poweroff_after_game, marker || (g_switch.asked && g_switch.resume) ? 0 : bad ? PP_RESUME_KEEP : 1);
 	}
 
 	if (!next) pp_ui_launch_done();
@@ -3973,9 +3986,9 @@ static void switch_relaunch(const struct pp_launch_req *req, int fresh)
 {
 	static struct pp_launch_req again;
 	char path[640];
-	int load_sa = g_load_sa;
+	const struct pp_emulator *load_emu = g_load_emu;
 	if (req != &again) again = *req;
-	g_load_sa = g_game_sa; /* in the emulator it ran in: standalone PPSSPP's state resumes there (psp_sa_wanted) */
+	const struct pp_emulator *const emu = g_load_emu = g_game_emu;
 	if (fresh) g_resume_load[0] = 0;
 	else snprintf(g_resume_load, sizeof g_resume_load, "PP_RESUME_LOAD=%s/" PP_RESUME_STATE, pp_games_root());
 	pp_log_event("game_relaunch", "system=%s to=%s%s", again.sys->key, g_tv ? "tv" : "panel", fresh ? " fresh=1" : "");
@@ -3986,11 +3999,12 @@ static void switch_relaunch(const struct pp_launch_req *req, int fresh)
 	g_resume_launch = resumed;
 	g_switch_launch = 0;
 	g_resume_load[0] = 0;
-	g_load_sa = load_sa;
+	g_load_emu = load_emu;
 	snprintf(path, sizeof path, "%s/" PP_RESUME_MARKER, pp_games_root());
 	if (access(path, F_OK) != 0) {
 		snprintf(path, sizeof path, "%s/" PP_RESUME_STATE, pp_games_root());
-		unlink(path);
+		if (!fresh && g_last_rc == PP_RESUME_LOAD_FAILED) pp_worker_keep_resume_state(pp_games_root(), again.sys, emu, again.rom);
+		else unlink(path);
 		snprintf(path, sizeof path, "%s/" PP_RESUME_SCREEN, pp_games_root());
 		unlink(path);
 	}
@@ -4014,15 +4028,14 @@ static void resume_launch(void)
 	g_resume_load[0] = 0;
 	if (m->has_state) snprintf(g_resume_load, sizeof g_resume_load, "PP_RESUME_LOAD=%s/" PP_RESUME_STATE, pp_games_root());
 	else g_fresh_start = 1; /* hardcore, or a newer in-game save: not standalone PPSSPP's auto load either */
-	/* A state standalone PPSSPP wrote (its program the marker's core): resumed there. */
-	g_load_sa = m->has_state && !strcmp(m->system, "PSP") && pp_psp_sa_is_program(m->core);
+	g_load_emu = m->has_state ? pp_startup.resume_emu : NULL;
 	pp_log_event("resume_launch", "system=%s state=%d", m->system, m->has_state);
 	g_resume_launch = 1;
 	run_game(&req);
 	g_resume_launch = 0;
 	g_fresh_start = 0;
 	g_resume_load[0] = 0;
-	g_load_sa = 0;
+	g_load_emu = NULL;
 	pp_resume_screen_drop(); /* when run_game gave up before the draw */
 	pp_worker_resume_over(1, 1); /* when run_game gave up before the game (no core): the start goes on */
 }
@@ -5211,19 +5224,20 @@ static void install_pico8(void)
 	redraw();
 }
 
-/* A game from a state (A on a list or on Recent games): PP_RESUME_LOAD=state in the emulator that wrote it (sa: standalone
- * PPSSPP), which holds its picture until the game is restored. A state that does not load (exit code
- * PP_RESUME_LOAD_FAILED: the core changed, a damaged file) starts the game again at once from its start, logged as
- * failed_event, with no error shown and no menu between (run_game). Recent games' way into the game, if any, is over
- * after the first start. */
-static void launch_from_state(const struct pp_launch_req *req, const char *state, int sa, const char *failed_event)
+/* A game from a state (A on a list or on Recent games): PP_RESUME_LOAD=state in emu, the emulator that wrote it, which
+ * holds its picture until the game is restored. A state that does not load (exit code PP_RESUME_LOAD_FAILED: the core
+ * changed, a damaged file) is set aside (saves_layout.h pp_state_keep), and the game starts again at once from its
+ * start, logged as failed_event with wrote, the core's build at the state's exit or "", with no error shown and no menu
+ * between (run_game). Recent games' way into the game, if any, is over after the first start. */
+static void launch_from_state(const struct pp_launch_req *req, const char *state, const struct pp_emulator *emu, const char *wrote,
+                              const char *failed_event)
 {
 	snprintf(g_resume_load, sizeof g_resume_load, "PP_RESUME_LOAD=%s", state);
-	g_load_sa = sa;
+	g_load_emu = emu;
 	run_game(req);
 	const int failed = g_last_rc == PP_RESUME_LOAD_FAILED;
 	g_resume_load[0] = 0;
-	g_load_sa = 0;
+	g_load_emu = NULL;
 	if (!g_next.set) { /* not drawn: no game started */
 		pp_sw_exit_end();
 		g_sw_exit = 0;
@@ -5231,11 +5245,18 @@ static void launch_from_state(const struct pp_launch_req *req, const char *state
 	g_sw_resume = 0;
 	g_sw_pic = NULL;
 	if (failed && !g_got_term && !g_poweroff_after_game) {
-		pp_log_event(failed_event, "system=%s", req->sys->key);
+		load_failed_log(failed_event, "", req, emu, wrote);
+		pp_state_keep(state, state);
 		g_fresh_start = 1;
 		run_game(req);
 		g_fresh_start = 0;
 	}
+}
+
+/* The entry's exit save where the newer one of it is now (saves_layout.h); that one's build is not known. */
+static void exit_state_now(struct pp_recent_entry *e, const struct pp_system *sys)
+{
+	if (pp_state_follow(pp_games_root(), sys, e->emu, e->state, sizeof e->state)) e->core_id[0] = 0;
 }
 
 /* Why the game's in-game saves count more than its exit save (save_note.h), or NULL. */
@@ -5247,26 +5268,47 @@ static const char *newer_save(const struct pp_launch_req *req, const char *state
 }
 
 /* The exit save A on a game in a list resumes (list_launch), as A on Recent games: when Recent games has an entry for
- * the game, the entry decides (its state when it names one that is there, standalone PPSSPP's only on an image with
- * it; none for an entry without one: hardcore, a core without states); with no entry (taken off with X, pushed out of
- * the list), the file the emulator this launch would use writes there (saves_layout.h pp_exit_state_path). 1 with the
- * path in out and *sa 1 for standalone PPSSPP's; 0: none; -1: one, but the in-game save is newer. */
-static int list_exit_state(const struct pp_launch_req *req, char *out, size_t len, int *sa)
+ * the game, the entry decides (its state when it names one that is there, of an emulator the image has; none for an
+ * entry without one: hardcore, a core without states); with no entry (taken off with X, pushed out of the list), the
+ * newest its system's emulators have written (saves_layout.h pp_exit_state_path), of two as old the one Settings names.
+ * 1 with the path in out, its emulator in *emu and that one's build then, "" when not known, in id; 0: none; -1: one,
+ * but the in-game save is newer. */
+static int list_exit_state(const struct pp_launch_req *req, char *out, size_t len, const struct pp_emulator **emu, char id[PP_CORE_ID_LEN])
 {
 	static struct pp_recent list;
+	static char path[4096];
 	const char *root = pp_games_root();
-	*sa = 0;
-	if (REQ_IS_PORT(req) || p8_wanted(req) || pp_chv_hardcore(req->sys)) return 0;
+	*emu = NULL;
+	*id = 0;
+	if (REQ_IS_PORT(req) || p8_wanted(req)) return 0;
 	int i = pp_recent_load(root, &list) == 0 ? pp_recent_find(&list, req->rom, pp_gc_card()) : -1;
 	if (i >= 0) {
-		const struct pp_recent_entry *e = &list.e[i];
-		if (!e->state[0] || (e->standalone && !pp_psp_sa_available()) || access(e->state, F_OK) != 0) return 0;
+		struct pp_recent_entry *e = &list.e[i];
+		if (!e->state[0]) return 0;
+		exit_state_now(e, req->sys);
+		if (access(e->state, F_OK) != 0 || !emu_there(req->sys, e->emu) || pp_chv_hardcore(req->sys, e->emu)) return 0;
 		snprintf(out, len, "%s", e->state);
-		*sa = e->standalone;
+		*emu = e->emu;
+		memcpy(id, e->core_id, sizeof e->core_id);
 		return newer_save(req, out, &e->note) ? -1 : 1;
 	}
-	*sa = psp_sa_wanted(req);
-	if (pp_exit_state_path(root, req->sys, req->rom, *sa, out, len) != 0 || access(out, F_OK) != 0) return 0;
+	const struct pp_emulator *e = pp_emu_row(req->sys->key, 0);
+	const char *const chosen = pp_settings_emulator(&g_set, req->sys->key);
+	struct stat st;
+	time_t best = 0;
+	int found = 0;
+	for (int k = 0; e || !k; e = pp_emu_row(req->sys->key, ++k)) {
+		if (pp_exit_state_path(root, req->sys, e, req->rom, path, sizeof path) != 0) continue;
+		pp_state_follow(root, req->sys, e, path, sizeof path);
+		if (stat(path, &st) != 0) continue;
+		if (found && (st.st_mtime < best || (st.st_mtime == best && strcmp(e->word, chosen)))) continue;
+		if (!emu_there(req->sys, e) || pp_chv_hardcore(req->sys, e)) continue;
+		snprintf(out, len, "%s", path);
+		*emu = e;
+		best = st.st_mtime;
+		found = 1;
+	}
+	if (!found) return 0;
 	return newer_save(req, out, NULL) ? -1 : 1;
 }
 
@@ -5276,21 +5318,22 @@ static int list_exit_state(const struct pp_launch_req *req, char *out, size_t le
 static void list_launch(const struct pp_launch_req *req)
 {
 	static char state[4096];
-	int sa;
-	const int have = list_exit_state(req, state, sizeof state, &sa);
+	char id[PP_CORE_ID_LEN];
+	const struct pp_emulator *emu;
+	const int have = list_exit_state(req, state, sizeof state, &emu, id);
 	if (have <= 0) {
 		g_fresh_start = have < 0;
 		run_game(req);
 		g_fresh_start = 0;
 		return;
 	}
-	pp_log_event("list_resume", "system=%s emulator=%s", req->sys->key, sa ? "standalone" : "retroarch");
-	launch_from_state(req, state, sa, "list_resume_failed");
+	pp_log_event("list_resume", "system=%s emulator=%s", req->sys->key, emu ? emu->word : "retroarch");
+	launch_from_state(req, state, emu, id, "list_resume_failed");
 }
 
 /* A or Y on Recent games (switcher.h): the selected game. A with its exit save there: launch_from_state, behind the
- * Resuming screen over its last frame; A without one (an entry with no state, a state gone, a standalone PPSSPP state
- * on an image without that emulator): the emulator's own start, as A on a list. A with a newer in-game save
+ * Resuming screen over its last frame; A without one (an entry with no state, a state gone, one of an
+ * emulator the image does not have): the emulator's own start, as A on a list. A with a newer in-game save
  * (newer_save), and Y: from its start (g_fresh_start).
  * switcher_pick, at the key: the game into l, and Recent games closed with its way out held (g_sw_exit); -1 when no
  * game is selected or its save could not be copied. switcher_start: the game. Back in the menu, the home screen. */
@@ -5303,10 +5346,11 @@ static int switcher_pick(struct sw_launch *l, const struct pp_launch_req *req, i
 	memset(&l->pic, 0, sizeof l->pic);
 	l->req = *req;
 	const int have = pp_sw_selected(&l->e, &sys, title, sizeof title, resume ? &l->pic : NULL) == 0;
-	const int sa_gone = l->e.standalone && !pp_psp_sa_available();
-	const int hardcore = have && resume && pp_chv_hardcore(sys); /* no states: from its start (cheevos.h) */
+	const int gone = have && !emu_there(sys, l->e.emu);
+	if (have && resume && l->e.state[0]) exit_state_now(&l->e, sys);
+	const int hardcore = have && resume && pp_chv_hardcore(sys, l->e.emu); /* no states: from its start (cheevos.h) */
 	l->why = !have ? "" : !resume ? "restart" : hardcore ? "hardcore" : !l->e.state[0] ? "no_state"
-	       : access(l->e.state, F_OK) != 0 ? "state_missing" : sa_gone ? "emulator" : newer_save(req, l->e.state, &l->e.note);
+	       : access(l->e.state, F_OK) != 0 ? "state_missing" : gone ? "emulator" : newer_save(req, l->e.state, &l->e.note);
 	l->from_start = !resume || (l->why && !strncmp(l->why, "save_", 5));
 	if (have && l->why && save_ready(&l->req) < 0) { /* Recent games stays */
 		free((void *)l->pic.px);
@@ -5328,7 +5372,7 @@ static void switcher_start(struct sw_launch *l)
 	if (!l->why) {
 		g_sw_resume = 1;
 		g_sw_pic = l->pic.px ? &l->pic : NULL;
-		launch_from_state(&l->req, l->e.state, l->e.standalone, "switcher_load_failed");
+		launch_from_state(&l->req, l->e.state, l->e.emu, l->e.core_id, "switcher_load_failed");
 	} else {
 		g_fresh_start = l->from_start;
 		run_game(&l->req);

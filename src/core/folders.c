@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "emulators.h"
 #include "folders.h"
 #include "listing.h"
 #include "names_rename.h"
@@ -250,6 +251,21 @@ const char *pp_roms_split(const char *root, const char *path, size_t *n, const c
 	return *n ? name : NULL;
 }
 
+int pp_same_file(const char *a, const char *b)
+{
+	struct stat x, y;
+	return stat(a, &x) == 0 && stat(b, &y) == 0 && x.st_ino == y.st_ino && x.st_dev == y.st_dev;
+}
+
+/* now, a file that is there, in place of path, which is not. 1, or 0. */
+static int follow(char *path, size_t len, const char *now)
+{
+	const size_t n = strlen(now);
+	if (n >= len || access(now, F_OK) != 0) return 0;
+	memcpy(path, now, n + 1);
+	return 1;
+}
+
 int pp_path_follow(const char *root, char *path, size_t len)
 {
 	static const char *const tops[] = { "/Roms/", "/States/" };
@@ -263,11 +279,14 @@ int pp_path_follow(const char *root, char *path, size_t len)
 		const size_t n = strcspn(name, "/");
 		for (int i = 0; i < pp_system_count; i++) {
 			const struct pp_system *s = &pp_systems[i];
-			if (!same(s->key, name, n) || !pp_folder_moved(s)) continue;
-			const int m = snprintf(now, sizeof now, "%s%s%s%s", root, tops[t], s->folder, name + n);
-			if (m < 0 || (size_t)m >= sizeof now || (size_t)m >= len || access(path, F_OK) == 0 || access(now, F_OK) != 0) return 0;
-			memcpy(path, now, (size_t)m + 1);
-			return 1;
+			const int moved = same(s->key, name, n) && pp_folder_moved(s);
+			const char *core = t && pp_folder_ours(s, name, n) && name[n] && !strchr(name + n + 1, '/') ? pp_loose_core(s->key) : NULL;
+			if (!moved && !core) continue;
+			if (access(path, F_OK) == 0) return 0;
+			if (moved && snprintf(now, sizeof now, "%s%s%s%s", root, tops[t], s->folder, name + n) < (int)sizeof now && follow(path, len, now))
+				return 1;
+			return core && snprintf(now, sizeof now, "%s%s%s/%s%s", root, tops[t], s->folder, pp_core_name(core), name + n) < (int)sizeof now &&
+			       follow(path, len, now);
 		}
 	}
 	return 0;

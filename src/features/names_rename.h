@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* PaperPlane menu: the one-time rename of the folders 0.1.0 made (Roms/PS, Saves/PS, States/PS) to the names systems.h
- * has now (psx), and of its BIOS files (Bios/PS/<file>, Bios/DC/dc) to Bios itself. It moves names, never contents:
- * nothing is copied or overwritten.
+ * has now (psx), and of its BIOS files (Bios/PS/<file>, Bios/DC/dc) to Bios itself; and the move of the states loose in
+ * States/<system> into their core's folder there (saves_layout.h). It moves names, never contents: nothing is copied or
+ * overwritten.
  *
  * - Not in a start with pp_bc= (PaperPlane's updater: a new system's first start, or the return to the old one): the old
  *   system must find its folders.
@@ -17,10 +18,15 @@
  * - Bios/PS has all of its system's files or none, as a game looks in one folder: it becomes Bios/PS.pp-rename first,
  *   which a launch empties before it looks (pp_rename_bios_finish). With a file that differs from one of that name in
  *   Bios it stays whole, and in use (saves_layout.h pp_bios_dir); an equal one goes.
+ * - The states go after the folders have their names, and whenever there are loose ones again: a device on a version from
+ *   before sends them so through Syncthing. Only states move, each with its picture and what else has its name; a game
+ *   with one of them in the core's folder already keeps all of them where they are, which a launch finds. So does one
+ *   with a link among them, whose target is told from its folder; a system's folder that is a link is left alone.
  * - Not while Syncthing's switch is on: a device that finds a folder in another case deletes its own files before it
  *   fetches them again, so every device's folders are renamed first. The next start after it is off does it.
  * - A games card is renamed only when it is a copy of one of our own cards (pp_rename_our_card): other systems use the
- *   same names. There a name that differs in its case alone stays: FAT and exFAT find it either way. */
+ *   same names. There a name that differs in its case alone stays: FAT and exFAT find it either way, and on ext4 a
+ *   launch looks in both folders (saves_layout.h). */
 #ifndef PP_NAMES_RENAME_H
 #define PP_NAMES_RENAME_H
 
@@ -39,7 +45,8 @@ void pp_rename_cuts(const char *root);
 void pp_rename_bios_finish(const char *root, const struct pp_system *sys);
 /* All of it, with nothing else using the folders and Syncthing held (netapps.h). */
 void pp_rename_run(const char *root);
-/* The folders in use may hold games and saves under our old names: GAMES's own, or a games card with the menu's own files. */
+/* The folders in use may hold games and saves under our old names, and states of ours to move: GAMES's own, or a games
+ * card with the menu's own files. */
 int pp_rename_our_card(void);
 /* dir, a folder in Saves, has more than NextUI's and MinUI's files. */
 int pp_rename_holds_ours(const char *dir);

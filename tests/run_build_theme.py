@@ -50,7 +50,7 @@ THEME_INPUTS = [
     "scripts/lang_mo.py", "scripts/systems_list.py", "art",  # imported: the catalogues, the systems' lists, the icons
     "scripts/cjk", "scripts/font",  # the glyph tools (ppcjk, ppcells), built with the C compiler and FreeType
     "fonts", "themes", "lang/*.po", "third_party/pins.json",
-    "src/core/systems.c", "src/core/systems.h", "src/features/icons.h", "src/core/cjk_builtin.h",
+    "src/core/systems.c", "src/core/systems.h", "src/core/emulators.c", "src/features/icons.h", "src/core/cjk_builtin.h",
 ] + WRAPPER
 # Every build of the menu (the previews' host build) reads all of these.
 MENU_INPUTS = ["Makefile", "src", "tools", "third_party", "scripts", "fonts", "themes", "lang", "art"] + WRAPPER

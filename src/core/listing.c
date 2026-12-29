@@ -64,7 +64,7 @@ int pp_name_visible(const char *name, int is_dir, const char *const *exts)
 int pp_core_folder(const char *name)
 {
 	static const char *const names[] = {
-		"armGBA", "Beetle GBA", "Beetle Lynx", "Beetle NeoPop", "Beetle PCE", "Beetle PCE Fast", "Beetle PSX", "Beetle PSX HW",
+		"armGBA", "arqGBA", "arqSNES", "Beetle GBA", "Beetle Lynx", "Beetle NeoPop", "Beetle PCE", "Beetle PCE Fast", "Beetle PSX", "Beetle PSX HW",
 		"Beetle Supafaust", "Beetle SuperGrafx", "Beetle WonderSwan", "fake-08", "FCEUmm", "FinalBurn Neo", "Flycast", "Gambatte",
 		"Gearsystem", "Genesis Plus GX", "gpSP", "Handy", "mGBA", "Mupen64Plus-Next", "Nestopia", "ParaLLEl N64", "PCSX-ReARMed",
 		"PicoDrive", "PokeMini", "Potator", "PPSSPP", "QuickNES", "RACE", "SameBoy", "SMS Plus GX", "Snes9x", "Snes9x 2002",

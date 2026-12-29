@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "cheevos.h"
+#include "emulators.h"
 #include "helper.h"
 #include "pp.h"
 #include "ss_util.h"
@@ -315,6 +316,7 @@ void pp_chv_logout(void)
 /* ---- a game ---- */
 
 static struct pp_chv_account g_acc; /* the prepared game's, enabled 0 when it gets none */
+static int g_casual; /* its emulator never plays in Hardcore mode */
 static int g_sock = -1, g_port;
 static pid_t g_serve, g_flush;
 static pid_t g_old[4]; /* pp-raproxys told to end: each may take 2 s over an unlock it was sending */
@@ -325,10 +327,12 @@ int pp_chv_system(const struct pp_system *sys)
 	return !sys || !(sys->flags & (PP_SYS_F_PORTS | PP_SYS_F_NO_CHEEVOS));
 }
 
-int pp_chv_hardcore(const struct pp_system *sys)
+static int casual(const struct pp_emulator *emu) { return emu && (emu->flags & PP_EMU_F_CASUAL); }
+
+int pp_chv_hardcore(const struct pp_system *sys, const struct pp_emulator *emu)
 {
 	struct pp_chv_account a;
-	if (!pp_chv_system(sys) || !pp_chv_available()) return 0;
+	if (casual(emu) || !pp_chv_system(sys) || !pp_chv_available()) return 0;
 	return pp_chv_read(&a) && a.enabled && a.mode == CHV_HARDCORE;
 }
 
@@ -376,14 +380,17 @@ no:
 	close(s);
 }
 
-void pp_chv_game_prepare(const struct pp_system *sys, int sa)
+void pp_chv_game_prepare(const struct pp_system *sys, const struct pp_emulator *emu)
 {
+	const int sa = pp_emu_standalone(emu);
 	memset(&g_acc, 0, sizeof g_acc);
 	g_port = 0;
+	g_casual = casual(emu);
 	if (!pp_chv_available()) return;
 	reap_old(); /* from game to game (main.c quick_*) the main loop, which does it, does not run */
 	const int in = pp_chv_read(&g_acc);
 	if (!pp_chv_system(sys)) g_acc.enabled = 0;
+	if (g_casual && g_acc.mode == CHV_HARDCORE) g_acc.mode = CHV_PLAIN;
 	const int on = in && g_acc.enabled;
 	if (g_flush > 0) kill(g_flush, SIGTERM); /* the unlocks left go after the game */
 	if (on && (sa || g_acc.mode == CHV_OFFLINE)) open_socket();
@@ -393,7 +400,14 @@ void pp_chv_game_prepare(const struct pp_system *sys, int sa)
 
 int pp_chv_game_hardcore(void) { return g_acc.enabled && g_acc.mode == CHV_HARDCORE; }
 
-int pp_chv_game_cfg(char *out, size_t cap) { return pp_chv_cfg(&g_acc, g_port, out, cap); }
+int pp_chv_game_cfg(char *out, size_t cap)
+{
+	const int n = pp_chv_cfg(&g_acc, g_port, out, cap);
+	if (n || !g_casual) return n;
+	/* Nobody logged in here, but perhaps in RetroArch's own menu, with Hardcore on there. */
+	const int k = snprintf(out, cap, "cheevos_hardcore_mode_enable = \"false\"\n");
+	return k < 0 || (size_t)k >= cap ? -1 : k;
+}
 
 void pp_chv_game_started(void)
 {

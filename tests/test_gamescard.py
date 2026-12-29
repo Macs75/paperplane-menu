@@ -21,7 +21,7 @@ from systems_list import chip_systems, system_folders  # noqa: E402
 FOLDERS = [system_folders()[k] for k in chip_systems("h700")]
 SOURCES = ["tests/gamescard_host.c"] + ["src/features/%s.c" % n for n in (
     "names_rename", "gamescard", "port_mounts", "resume", "saves_layout", "save_note", "psp_disc")] + [
-    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "log", "chip")] + [
+    "src/core/%s.c" % n for n in ("folders", "listing", "setnames", "systems", "emulators", "log", "chip")] + [
     "src/chip/rk3326/chip_rk3326.c", "src/chip/h700/chip_h700.c"]
 INC = ["-Isrc/core", "-Isrc/features", "-Isrc/chip/mainline", "-Isrc/chip/rk3326", "-Isrc/chip/h700", "-Isrc/scrape"]
 CUT = 77  # the program's exit code when PP_FAKE_GAMESCARD_CUT ended it

@@ -71,7 +71,7 @@ CELL_FONTS = ["rounded", "recursive", "ubuntu", "departure"]  # Settings > Appea
 # that do not open a Wi-Fi or File transfer screen.
 R36S_SCENES = {"boot", "no-card", "games-card-no-games", "games-card-question", "systems", "systems-all", "grid", "games", "launch", "resume", "resume-picture",
                "power-off", "settings-rows",
-               "about", "settings-values", "settings-extremes", "settings-locked", "settings-lists", "settings-themes",
+               "about", "settings-values", "settings-extremes", "settings-locked", "settings-lists", "emulators", "settings-themes",
                "settings-themes-names", "settings-no-controls", "screensaver", "test-mark-wifi", "files-wifi-row",
                "settings-no-wifi", "settings-no-wifi-large", "artbook", "artbook-n64-dc", "artbook-psp", "artbook-move",
                "artbook-settings", "first-boot", "first-boot-two", "focus-mode",
@@ -81,6 +81,7 @@ R36S_SCENES = {"boot", "no-card", "games-card-no-games", "games-card-question", 
                "switcher-slide", "switcher-zoom", "switcher-fade", "switcher-box", "switcher-game", "hotkeys", "save-copy-full"}
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from stage_packages import CORE_LIBRARY_NAME  # noqa: E402
 import build_previews  # noqa: E402  the theme picker's previews
 from systems_list import system_cores, folder_of  # noqa: E402  the cores of the systems (src/core/systems.c)
 sys.path.insert(0, HERE)
@@ -1583,7 +1584,7 @@ def recent_card(c, games):
         c.games_in(system, rom)
         path = os.path.join(c.games, "Roms", folder_of(system), rom)
         stem = os.path.splitext(rom)[0]
-        state = os.path.join(c.games, "States", folder_of(system), stem + ".state.auto")
+        state = os.path.join(c.games, "States", folder_of(system), CORE_LIBRARY_NAME[system_cores()[system]], stem + ".state.auto")
         write(state, "a state")
         name = "none"
         if frame:
@@ -1826,7 +1827,8 @@ scene("save-copy-flip")(save_copy_theme("theme=cart\ngame_list=flip\n", "waitshe
 @scene("launch-no-core")
 def _launch_no_core(c):
     few_systems(c)
-    os.remove(os.path.join(c.cores, "gpsp_libretro.so"))
+    for core in ("gpsp", "mgba", "arq_gba"):
+        os.remove(os.path.join(c.cores, core + "_libretro.so"))
     return OPEN + "press A\nwait\npress A\nsnap no-core\nquit\n"
 
 
@@ -2006,6 +2008,19 @@ def _settings_lists(c):
     for _, rows in c.tabs()[:2]:
         s += lists(rows) + "press R1\n"
     return s + "press L1\n" + "press DOWN\n" * rows.index("text_size") + "press A\npress DOWN\npress A\nsnap text_size-taken\nquit\n"
+
+
+@scene("emulators")
+def _emulators(c):
+    """Settings > General > Emulators: the row, the page with every system that has a choice, a system's list, and the
+    longest name on the page and in its list."""
+    few_systems(c)
+    c.env["PP_PSP_DIR"] = os.path.join(c.tmp, "psp")
+    write(os.path.join(c.tmp, "psp", "PPSSPPSDL"), "")
+    os.chmod(os.path.join(c.tmp, "psp", "PPSSPPSDL"), 0o755)
+    return (OPEN + c.settings_row("emulators") + "snap row\npress A\nsnap page\npress A\nsnap gba\npress DOWN\npress A\nsnap gba-taken\n"
+            "press DOWN\npress A\nsnap snes\npress B\npress DOWN\npress RIGHT\nsnap psp-right\npress A\nsnap psp\npress B\npress B\n"
+            "snap closed\nquit\n")
 
 
 @scene("settings-themes")

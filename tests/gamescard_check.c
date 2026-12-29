@@ -19,10 +19,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "folders.h"
 #include "gamescard.h"
+#include "names_rename.h"
 #include "netapps.h"
 #include "port_mounts.h"
 #include "pp.h"
+#include "recent.h"
+#include "saves_layout.h"
 #include "worker.h"
 
 #define GAMES "/mnt/games"
@@ -339,6 +343,122 @@ static int marked(const char *image, off_t at, int bit)
 	CHECK(pread(fd, &b, 1, at) == 1);
 	close(fd);
 	return (b & bit) != 0;
+}
+
+/* path, below GAMES, has this text (each file's says what it is). */
+static void holds(const char *path, const char *text)
+{
+	char at[300], got[80] = "";
+	snprintf(at, sizeof at, GAMES "/%s", path);
+	FILE *f = fopen(at, "r");
+	if (f) { if (!fgets(got, sizeof got, f)) got[0] = 0; fclose(f); }
+	if (strcmp(got, text)) { printf("FAILED: %s has \"%s\", not \"%s\"\n", path, got, text); g_failed = 1; }
+}
+
+/* text into path, below GAMES, as if written so many seconds ago. */
+static void put_aged(const char *path, const char *text, int s)
+{
+	sh("cd " GAMES " && printf '%s' >'%s' && touch -d @$(($(date +%%s) - %d)) '%s'", text, path, s, path);
+}
+
+/* The folders a launch of rom gets, with the core whose states may be loose. */
+static void launch_uses(const char *key, const char *rom, const char *saves, const char *states)
+{
+	char own[600], st[600], want[600];
+	const struct pp_system *sys = pp_systems;
+	while (strcmp(sys->key, key)) sys++;
+	CHECK(pp_saves_dirs(GAMES, sys, pp_emu_of_core(key, pp_loose_core(key)), rom, own, sizeof own, st, sizeof st) == 0);
+	snprintf(want, sizeof want, GAMES "/%s", saves);
+	if (strcmp(own, want)) { printf("FAILED: %s saves in %s\n", rom, own); g_failed = 1; }
+	snprintf(want, sizeof want, GAMES "/%s", states);
+	if (strcmp(st, want)) { printf("FAILED: %s states in %s\n", rom, st); g_failed = 1; }
+}
+
+static void follows(const char *path, const char *now)
+{
+	char p[600], want[600];
+	snprintf(p, sizeof p, GAMES "/%s", path);
+	snprintf(want, sizeof want, GAMES "/%s", now);
+	CHECK(pp_path_follow(GAMES, p, sizeof p) == (strcmp(path, now) != 0));
+	CHECK(!strcmp(p, want));
+}
+
+/* States on an ext4 card of ours: a name in another case is another game's file, and a link is told from its place. */
+static void case_ext4_states(void)
+{
+	static struct pp_roms roms;
+	static struct pp_recent list;
+	card("/tmp/c.img", "ext4", "Roms/gba Saves/GBC Saves/gba States/gba/gpSP States/GBC States/shelf PaperPlane",
+	     "Roms/gba/Game.gba Roms/gba/game.gba PaperPlane/retroarch-append.cfg");
+	int fd = attach("/tmp/c.img", SLOT, 0);
+	CHECK(start() == 1);
+	/* Before the move: each game its own newest. */
+	put_aged("States/gba/Case.state.auto", "Case loose", 10);
+	put_aged("States/gba/gpSP/case.state.auto", "case own", 50);
+	launch_uses("GBA", "/r/Case.gba", "Saves/gba", "States/gba");
+	launch_uses("GBA", "/r/case.gba", "Saves/gba", "States/gba/gpSP");
+
+	put_aged("States/gba/Game.state.auto", "Game", 10);
+	put_aged("States/gba/Game.state1", "Game 1", 10);
+	put_aged("States/gba/game.state.auto", "game", 20);
+	put_aged("States/gba/gpSP/GAME.state.auto", "GAME", 30);
+	put_aged("States/gba/Both.state", "Both loose", 10);
+	put_aged("States/gba/Both.state1", "Both loose 1", 10);
+	put_aged("States/gba/gpSP/Both.state", "Both own", 50);
+	put_aged("States/shelf/Link.state", "Link", 10);
+	put_aged("States/gba/Link.state1", "Link 1", 10);
+	put_aged("States/shelf/Far.state.auto", "Far", 10);
+	sh("cd " GAMES "/States && ln -s ../shelf/Link.state gba/Link.state && ln -s shelf nes");
+	CHECK(pp_roms_read(GAMES, NULL, &roms) == 0 && pp_rename_due(GAMES, &roms));
+	pp_rename_run(GAMES);
+	holds("States/gba/gpSP/Case.state.auto", "Case loose");
+	holds("States/gba/gpSP/case.state.auto", "case own");
+	holds("States/gba/gpSP/Game.state.auto", "Game");
+	holds("States/gba/gpSP/Game.state1", "Game 1");
+	holds("States/gba/gpSP/game.state.auto", "game");
+	holds("States/gba/gpSP/GAME.state.auto", "GAME");
+	holds("States/gba/Both.state", "Both loose");
+	holds("States/gba/Both.state1", "Both loose 1");
+	holds("States/gba/gpSP/Both.state", "Both own");
+	holds("States/gba/Link.state", "Link");
+	holds("States/gba/Link.state1", "Link 1");
+	holds("States/nes/Far.state.auto", "Far");
+	CHECK(!there(GAMES "/States/shelf/FCEUmm"));
+	CHECK(!pp_rename_due(GAMES, &roms));
+	launch_uses("GBA", "/r/Both.gba", "Saves/gba", "States/gba");
+	launch_uses("GBA", "/r/both.gba", "Saves/gba", "States/gba/gpSP");
+	launch_uses("GBA", "/r/Link.gba", "Saves/gba", "States/gba");
+	launch_uses("NES", "/r/Far.nes", "Saves/nes", "States/nes");
+	follows("States/gba/Game.state.auto", "States/gba/gpSP/Game.state.auto");
+	follows("States/gba/game.state.auto", "States/gba/gpSP/game.state.auto");
+	follows("States/gba/Both.state", "States/gba/Both.state");
+
+	/* The names of 0.1.0, which FAT finds in either case: the newer files' side here. */
+	put_aged("Saves/GBC/Old.srm", "old save", 50);
+	put_aged("States/GBC/Old.state.auto", "old state", 50);
+	launch_uses("GBC", "/r/Old.gbc", "Saves/GBC", "States/GBC");
+	sh("mkdir -p " GAMES "/Saves/gbc " GAMES "/States/gbc");
+	launch_uses("GBC", "/r/Old.gbc", "Saves/GBC", "States/GBC");
+	launch_uses("GBC", "/r/New.gbc", "Saves/gbc", "States/gbc/Gambatte");
+	put_aged("Saves/gbc/Old.srm", "new save", 10);
+	put_aged("States/gbc/Gambatte/Old.state.auto", "new state", 10);
+	launch_uses("GBC", "/r/Old.gbc", "Saves/gbc", "States/gbc/Gambatte");
+	holds("Saves/GBC/Old.srm", "old save");
+	holds("States/GBC/Old.state.auto", "old state");
+
+	/* Recent games: an entry of the one game is not the other's. */
+	list.n = 1;
+	list.e[0].card = pp_gc_card();
+	snprintf(list.e[0].rom, sizeof list.e[0].rom, GAMES "/Roms/gba/Game.gba");
+	CHECK(pp_recent_find(&list, GAMES "/Roms/gba/Game.gba", pp_gc_card()) == 0);
+	CHECK(pp_recent_find(&list, GAMES "/Roms/gba/game.gba", pp_gc_card()) == -1);
+
+	pp_games_mounts_exit(GAMES);
+	CHECK(umount2(CARD, 0) == 0);
+	pull();
+	look(0);
+	close(fd);
+	nothing_mounted();
 }
 
 /* An empty card: not written to before the answer; then its folders; and off again: unmounted, marked clean, free. */
@@ -749,7 +869,7 @@ static void case_random_2(void) { random_run(2); }
 static void case_random_3(void) { random_run(3); }
 
 static const struct { const char *name; void (*run)(void); } g_cases[] = {
-	{ "exfat", case_exfat }, { "fat", case_fat }, { "ext4", case_ext4 }, { "top", case_top }, { "empty", case_empty }, { "dirty", case_dirty }, { "not_ours", case_not_ours },
+	{ "exfat", case_exfat }, { "fat", case_fat }, { "ext4", case_ext4 }, { "ext4_states", case_ext4_states }, { "top", case_top }, { "empty", case_empty }, { "dirty", case_dirty }, { "not_ours", case_not_ours },
 	{ "read_only", case_read_only }, { "all_or_none", case_all_or_none }, { "damaged", case_damaged },
 	{ "in_and_out", case_in_and_out }, { "sleep", case_sleep }, { "mark", case_mark },
 	{ "turned_read_only", case_turned_read_only }, { "covered_during_a_repair", case_covered_during_a_repair },
