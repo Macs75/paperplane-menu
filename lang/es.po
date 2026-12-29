@@ -171,6 +171,43 @@ msgid "Play preview audio"
 msgstr "Reproducir audio previo"
 
 #: src/core/settings.c
+msgid "Preview video delay"
+msgstr "Espera del vídeo previo"
+
+#: src/core/settings.c
+msgid "Game picture"
+msgstr "Imagen del juego"
+
+#: src/core/settings.c
+#, c-format
+msgid "%d.%d s"
+msgstr "%d.%d s"
+
+#: src/core/settings.c
+msgid "3D box"
+msgstr "Caja 3D"
+
+#: src/core/settings.c
+msgid "Title screen"
+msgstr "Pantalla de título"
+
+#: src/core/settings.c
+msgid "Logo"
+msgstr "Logo"
+
+#: src/core/settings.c
+msgid "Mix, screenshot"
+msgstr "Mezcla, captura"
+
+#: src/core/settings.c
+msgid "Mix, title screen"
+msgstr "Mezcla, título"
+
+#: src/core/settings.c
+msgid "Screenshot and logo"
+msgstr "Captura y logo"
+
+#: src/core/settings.c
 msgid "Show menu controls"
 msgstr "Mostrar controles"
 

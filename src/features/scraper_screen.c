@@ -50,8 +50,10 @@
 #define PASS_MAX  64
 #define NAME_COLS 13 /* the account's name beside Account: room for this much of it */
 
-enum row { R_ACCOUNT, R_SYSTEMS, R_BOX, R_SHOT, R_LABEL, R_VIDEO, R_RATING, R_SYNOPSIS, R_OVERWRITE, R_REGION, R_START, R_COUNT };
-static const char *const g_labels[R_COUNT] = { N_("Account"), N_("Systems"), N_("Box art"), N_("Screenshot"), N_("Label"),
+enum row { R_ACCOUNT, R_SYSTEMS, R_BOX, R_BOX3D, R_SHOT, R_TITLE, R_LOGO, R_LABEL, R_VIDEO, R_RATING, R_SYNOPSIS,
+           R_OVERWRITE, R_REGION, R_START, R_COUNT }; /* from R_BOX as enum pp_scr_tick */
+static const char *const g_labels[R_COUNT] = { N_("Account"), N_("Systems"), N_("Box art"), N_("3D box"), N_("Screenshot"),
+                                               N_("Title screen"), N_("Logo"), N_("Label"),
                                                N_("Video"), N_("Rating"), N_("Synopsis"), N_("Overwrite"), N_("Region"),
                                                N_("Start") };
 static const char *const g_regions[SCR_R_COUNT] = { N_("Auto"), N_("USA"), N_("Europe"), N_("Japan"), N_("World") };

@@ -93,6 +93,9 @@ change that needs a new key or view is a change to the converter (`tools/themec/
 
 ## Pictures for the Shelf
 
+A theme with the `list-preview` view shows the pictures chosen in Settings > Appearance > Game picture (see the
+[README](../README.md#box-art-and-video-previews)). A Shelf's covers are the theme's choice, and that setting is hidden.
+
 `shelf.cover.source` and `frame.<KEY>.source` say which of a game's pictures its cover is made from, the first it has:
 `label` (`labels/`), `boxart` (`boxart/`), `screenshot` (`screenshots/`). For Arcade the Scraper saves a flyer, or the
 title screen, as box art. `theme.uses` names the pictures a theme needs; choosing it in Settings then says so. Cart's

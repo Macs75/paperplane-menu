@@ -15,8 +15,8 @@
  *
  * Per game, in the queue's order: what is ticked and missing (or everything ticked, with Overwrite on); the lookup
  * (jeuInfos by CRC, name and size, an arcade set by its name; a zip's own identity next; then jeuRecherche with an
- * exact name match only); the pictures (box art, screenshot, label, at most 640 px, made by the server) and the clip
- * in the same pass, each written under a temporary name, synced and renamed; the texts merged into the system's
+ * exact name match only); the pictures (box art, 3D box, screenshot, title screen, logo, label, at most 640 px, made by
+ * the server) and the clip in the same pass, each written under a temporary name, synced and renamed; the texts merged into the system's
  * gamelist.xml (ss_gamelist.h).
  * Requests follow the account's limits (ss_sched.h). A lookup or a file that gets no answer although ScreenScraper can be
  * reached is given up after a second try: its game has failed and the run goes on. When ScreenScraper can't be reached or
@@ -81,11 +81,12 @@ enum { EXIT_OK = 0, EXIT_FAILED = 1, EXIT_BUSY_RUN = 2, EXIT_NO_KEY = 3 };
 
 /* ---- what is ticked ---- */
 
-enum tick { T_BOX, T_SHOT, T_LABEL, T_VIDEO, T_RATING, T_SYNOPSIS, T_COUNT };
-static const char *const g_tick_key[T_COUNT] = { "boxart", "screenshot", "label", "video", "rating", "synopsis" };
-static const int g_tick_default[T_COUNT] = { 1, 0, 1, 0, 1, 1 };
+enum tick { T_BOX, T_BOX3D, T_SHOT, T_TITLE, T_LOGO, T_LABEL, T_VIDEO, T_RATING, T_SYNOPSIS, T_COUNT }; /* the media as enum ss_kind */
+static const char *const g_tick_key[T_COUNT] = { "boxart", "box3d", "screenshot", "title", "logo", "label", "video", "rating",
+                                                 "synopsis" };
+static const int g_tick_default[T_COUNT] = { 1, 0, 0, 0, 0, 1, 0, 1, 1 };
 /* The media kinds' folders beside the games, and the folders a game's media of that kind may already be in. */
-static const char *const g_kind_dir[SK_MEDIA_COUNT] = { "boxart", "screenshots", "labels", "video" };
+static const char *const g_kind_dir[SK_MEDIA_COUNT] = { "boxart", "box3d", "screenshots", "titles", "logos", "labels", "video" };
 
 struct opts {
 	int tick[T_COUNT];
@@ -697,7 +698,8 @@ static struct folder_media *folder(const char *dir)
 		}
 		snprintf(f->dir, sizeof f->dir, "%s", dir);
 		static const char *const pics[] = { "png", "jpg", "jpeg", NULL }, *const png[] = { "png", NULL }, *const mp4[] = { "mp4", NULL };
-		static const char *const sub[SK_MEDIA_COUNT][2] = { { "boxart", ".media" }, { "screenshots", NULL }, { "labels", NULL },
+		static const char *const sub[SK_MEDIA_COUNT][2] = { { "boxart", ".media" }, { "box3d", NULL }, { "screenshots", NULL },
+		                                                    { "titles", NULL }, { "logos", NULL }, { "labels", NULL },
 		                                                    { "video", ".videos" } };
 		for (int k = 0; k < SK_MEDIA_COUNT; k++) {
 			for (int s = 0; s < 2 && sub[k][s]; s++) {
@@ -980,8 +982,8 @@ static int fetch(struct worker *w, struct sysdata *sd, const char *dir, const ch
                  const char **ext_out)
 {
 	const char *more = kind == SK_BOX ? "&maxwidth=640&maxheight=640&outputformat=jpg"
-	                   : kind == SK_LABEL ? "&maxwidth=640&maxheight=640&outputformat=png"
-	                   : kind == SK_SHOT ? "&maxwidth=640&maxheight=640" : "";
+	                   : kind == SK_LABEL || kind == SK_BOX3D || kind == SK_LOGO ? "&maxwidth=640&maxheight=640&outputformat=png"
+	                   : kind == SK_SHOT || kind == SK_TITLE ? "&maxwidth=640&maxheight=640" : "";
 	char url[sizeof m->url * 3 + 96];
 	if (ss_url_clean(m->url, url, sizeof url - 96) || !ss_url_ok(url, P.host[0] ? P.host : NULL)) {
 		slog("media system=%s kind=%s failed address=refused", sd->folder, g_kind_dir[kind]);

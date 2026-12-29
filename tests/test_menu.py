@@ -1861,6 +1861,92 @@ class TestMedia(Base):
 
     # The order of the list is: Advance Wars, Golden Sun, Metroid, Zelda.
 
+    def test_game_picture_and_mix(self):
+        """Game picture: a mix is the background, the box at its lower left and the logo above; nothing stands
+        in for a picture a game does not have; the pictures' folders are no games."""
+        red, green, blue = (0xE0, 0x30, 0x20, 0xFF), (0x20, 0xC0, 0x30, 0xFF), (0x20, 0x40, 0xE0, 0xFF)
+        png(os.path.join(self.gba, "screenshots", "Advance Wars.png"), 240, 160, red)
+        png(os.path.join(self.gba, "box3d", "Advance Wars.png"), 100, 200, green)
+        png(os.path.join(self.gba, "logos", "Advance Wars.png"), 200, 50, blue)
+        png(os.path.join(self.gba, "titles", "Golden Sun.png"), 240, 160, blue)
+        script = "waitall\npress A\nwait\nwaitart\nsnap aw\npress DOWN\nwait\nsleep 300\nsnap gs\nquit\n"
+        self.settings("game_picture=mix-screenshot\n")
+        r = self.go(script)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.keep("aw", "72-art-mix")
+        bgr = [(c[2], c[1], c[0]) for c in (red, green, blue)]
+        # The canvas is the art area, 300 x 226 from (413, 53): the background 264 x 176, the box 70 x 140, the logo 198 x 49.
+        self.assertEqual(self.px("aw", 650, 200), bgr[0])
+        self.assertEqual(self.px("aw", 440, 250), bgr[1])
+        self.assertEqual(self.px("aw", 470, 160), bgr[1])  # the box over the background
+        self.assertEqual(self.px("aw", 570, 70), bgr[2])
+        self.assertEqual(self.px("aw", 420, 60), COL_BG)
+        self.assertEqual(self.px("gs", *ART_MID), COL_BG)  # a title screen only: nothing of this mix
+        self.assertNotIn("\x1f", r.stdout)
+        # With a title screen: no logo, the background as large, the box smaller over its left edge.
+        png(os.path.join(self.gba, "titles", "Advance Wars.png"), 240, 160, red)
+        self.settings("game_picture=mix-title\n")
+        r = self.go(script)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        seen = self.pixels("aw")
+        at = {c: [(i // 4 % 720, i // 4 // 720) for i in range(0, len(seen), 4) if tuple(seen[i:i + 3]) == c] for c in bgr}
+        self.assertEqual(at[bgr[2]], [])
+        left = {c: min(x for x, _ in at[c]) for c in bgr[:2]}
+        right = {c: max(x for x, _ in at[c]) for c in bgr[:2]}
+        self.assertTrue(left[bgr[1]] < left[bgr[0]] < right[bgr[1]] < right[bgr[0]], (left, right))
+        self.assertGreater(right[bgr[0]] - left[bgr[0]], 250)
+        self.assertLess(right[bgr[1]] - left[bgr[1]], 95)
+        self.settings("game_picture=logo\n")
+        r = self.go(script)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.px("aw", *ART_MID), bgr[2])
+        self.assertEqual(self.px("gs", *ART_MID), COL_BG)  # no logo: nothing, though it has a title screen
+
+    def test_a_mix_leaves_a_missing_piece_s_place_empty(self):
+        """Every piece where it is in the whole mix, whichever of the others the game has; the box art is no 3D box."""
+        files = {"screenshots": ((240, 160), (0xE0, 0x30, 0x20, 0xFF)), "box3d": ((100, 200), (0x20, 0xC0, 0x30, 0xFF)),
+                 "logos": ((200, 50), (0x20, 0x40, 0xE0, 0xFF))}
+        at = {"screenshots": (650, 200), "box3d": (440, 250), "logos": (570, 70)}
+        png(os.path.join(self.gba, "boxart", "Advance Wars.png"), 100, 200, (0xF0, 0xF0, 0x10, 0xFF))
+        png(os.path.join(self.gba, "titles", "Advance Wars.png"), 240, 160, (0xF0, 0xF0, 0x10, 0xFF))
+        self.settings("game_picture=mix-screenshot\n")
+        for gone in files:
+            for folder, ((w, h), c) in files.items():
+                p = os.path.join(self.gba, folder, "Advance Wars.png")
+                if folder != gone:
+                    png(p, w, h, c)
+                elif os.path.exists(p):
+                    os.remove(p)
+            r = self.go("waitall\npress A\nwait\nwaitart\nsnap aw\nquit\n")
+            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+            for folder, (_, c) in files.items():
+                self.assertEqual(self.px("aw", *at[folder]), COL_BG if folder == gone else (c[2], c[1], c[0]), (gone, folder))
+
+    def test_box_art_ignores_the_other_pictures(self):
+        """Box art, the default: a folder with only other pictures has no art area, as before there were others."""
+        self.go("waitall\npress A\nwait\nsnap without\nquit\n")
+        png(os.path.join(self.gba, "screenshots", "Advance Wars.png"), 240, 160, (0xE0, 0x30, 0x20, 0xFF))
+        r = self.go("waitall\npress A\nwait\nsleep 300\nsnap with\nquit\n")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.pixels("with"), self.pixels("without"))
+
+    def test_a_mix_with_a_damaged_part_shows_the_rest(self):
+        png(os.path.join(self.gba, "screenshots", "Advance Wars.png"), 240, 160, (0xE0, 0x30, 0x20, 0xFF))
+        touch(os.path.join(self.gba, "box3d", "Advance Wars.png"), b"not a picture")
+        self.settings("game_picture=mix-screenshot\n")
+        r = self.go("waitall\npress A\nwait\nwaitart\nsnap aw\nquit\n")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self.px("aw", 650, 200), (0x20, 0x30, 0xE0))
+
+    def test_preview_video_delay(self):
+        touch(os.path.join(self.gba, "video", "Advance Wars.mp4"), b"x")
+        for text, ms in (("", 800), ("video_delay_ms=3000\n", 3000)):
+            self.settings(text)
+            r = self.go("waitall\npress A\nwait\nwaitlog video_armed\nquit\n")
+            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+            at, due = re.search(r" video_armed index=0 at=(\d+) due=(\d+)", r.stdout).groups()
+            self.assertEqual(int(due) - int(at), ms)
+
     def test_art_png_jpg_hidden_folders_and_layout(self):
         png(os.path.join(self.gba, "boxart", "Advance Wars.png"), 200, 300, (0xE0, 0x30, 0x20, 0xFF))
         shutil.copy(self.media("art-blue.jpg"), os.path.join(self.gba, "boxart", "Golden Sun.jpg"))
@@ -2027,8 +2113,8 @@ class TestMedia(Base):
     def test_settings_page_switches(self):
         os.makedirs(os.path.join(self.gba, "video"))
         shutil.copy(self.media("clip-320x240.mp4"), os.path.join(self.gba, "video", "Advance Wars.mp4"))
-        # Appearance (R1): Theme, Background, Accent colour, Font, Text size, then "Show preview video".
-        r = self.go("waitall\npress A\nwait\nwaitclip\npress START\npress R1\n" + "press DOWN\n" * 5 +
+        # Appearance (R1): Theme, Background, Accent colour, Font, Text size, Game picture, then "Show preview video".
+        r = self.go("waitall\npress A\nwait\nwaitclip\npress START\npress R1\n" + "press DOWN\n" * 6 +
                     "snap page\npress RIGHT\npress B\nsleep 1300\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.keep("page", "75-settings-video")
@@ -6722,9 +6808,9 @@ class TestTimeAuto(WifiCase):
 
     def test_no_row_without_the_sntp_client(self):
         os.remove(self.sntp)
-        # General's last row is then About; Appearance's "Show preview video" (R1, then down 5): A there changes it, no
+        # General's last row is then About; Appearance's "Show preview video" (R1, then down 6): A there changes it, no
         # pptime call.
-        r = self.go("waitall\npress START\npress R1\n" + "press DOWN\n" * 5 + "press A\nwaitlog settings_saved\nquit\n")
+        r = self.go("waitall\npress START\npress R1\n" + "press DOWN\n" * 6 + "press A\nwaitlog settings_saved\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.time_calls(), [])
         with open(os.path.join(self.games, "PaperPlane", "settings.txt")) as fh:
@@ -6819,7 +6905,7 @@ class TestSsh(WifiCase):
 # Wi-Fi an image can hold; each row in brackets shows only with its feature.
 V4_SETTINGS = ["tab-general", "volume", "brightness", "time", "power", "button-sounds", "screensaver", "screensaver-sound",
                "resume-game", "game-switcher", "focus", "diag-logs", "about",
-               "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-video", "game-video-audio", "menu-controls",
+               "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-picture", "game-video", "game-video-audio", "video-delay", "menu-controls",
                "[tab-network]", "[wifi]", "[ssh]", "[tailscale]", "[syncthing]",
                "tab-apps", "files", "[xfer]", "ra-menu", "ra-reset", "input-test",
                "page-power", "screen-off", "sleep-after", "auto-off", "power-button",
@@ -7537,15 +7623,15 @@ class TestScraper(WifiCase):
 
     def test_choices_saved_and_a_run_with_its_progress_then_stop(self):
         self.account()
-        # Screenshot on (row 3), Region to Europe (row 9: two to the right), then Start (the last row, Up from the first)
-        r = self.go("waitall\n" + SCR_OPEN + "press DOWN\npress DOWN\npress DOWN\npress RIGHT\n" + "press DOWN\n" * 6 +
+        # Screenshot on (row 4), Region to Europe (row 12: two to the right), then Start (the last row, Up from the first)
+        r = self.go("waitall\n" + SCR_OPEN + "press DOWN\n" * 4 + "press RIGHT\n" + "press DOWN\n" * 8 +
                     "press RIGHT\npress RIGHT\npress DOWN\npress A\nwaitlog run=2 reason= done=14 total=150\nsnap progress\n"
                     "press X\nwaitlog ask=1\nsnap ask\npress A\nwaitlog run=5\nsnap stopped\npress B\nquit\n")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.scr_calls()[:2], ["start start --lang en", "usr1"])
         self.assertNotIn("Metroid", r.stdout)  # the game under way is shown, never logged
         with open(self.settings_txt) as fh:
-            self.assertEqual(fh.read(), "boxart=on\nscreenshot=on\nlabel=on\nvideo=off\nrating=on\nsynopsis=on\n"
+            self.assertEqual(fh.read(), "boxart=on\nbox3d=off\nscreenshot=on\ntitle=off\nlogo=off\nlabel=on\nvideo=off\nrating=on\nsynopsis=on\n"
                                         "overwrite=off\nregion=eu\nsystems=all\n")
         self.keep("progress", "scraper-progress")
         self.keep("ask", "scraper-stop")
@@ -11252,6 +11338,18 @@ class TestSettingsChoices(SettingsCase):
         self.assertEqual(self.pixels("row"), self.pixels("taken"))
         self.assertNotIn("settings_saved", out)
 
+    @unittest.skipUnless(os.path.isdir(THEMES_DIR), "no themes built (scripts/build_theme.py)")
+    def test_the_previews_rows_hide_with_a_shelf_theme(self):
+        """Game picture and Preview video delay: not with a theme whose game lists are the Shelf, their values kept."""
+        for theme, shown in (("hangar-list", True), ("art-book-next", True), ("pixel", False), ("cart", False)):
+            out = self.go("waittheme\npress START\npress R1\npress DOWN\npress DOWN\npress RIGHT\nwaitlog settings_saved\n",
+                          f"theme={theme}\nvideo_delay_ms=3000\ngame_picture=mix-title\n", env={"PP_THEMES_DIR": THEMES_DIR})
+            rows = settings_rows(out)
+            for name in ("game-picture", "video-delay"):
+                self.assertEqual(name in rows, shown, (theme, name, rows))
+            self.assertIn("game-video", rows)
+            self.assertIn("\nvideo_delay_ms=3000\ngame_picture=mix-title\n", self.saved())
+
     def test_a_time_from_a_hand_edited_file(self):
         """70 s is not a choice: the list opens on the one below, and A takes that."""
         self.go(self.row("screen-off") + "press A\npress A\nwaitlog settings_saved\n", "theme=hangar-list\nscreen_off_s=70\n")
@@ -12337,7 +12435,7 @@ class TestTheme(Base):
         """The colours (B, G, R) in these panel rows."""
         return {bytes(panel[i:i + 3]) for i in range(y0 * 720 * 4, y1 * 720 * 4, 4)}
 
-    SETTINGS_EMPTY = (345, 440)  # Settings > Appearance's rows end above this band, its hint line below it (720x540)
+    SETTINGS_EMPTY = (375, 440)  # Settings > Appearance's rows end above this band, its hint line below it (720x540)
 
     def test_pixel_background_on_the_other_screens(self):
         """Pixel's background tile and title font (its chrome's items) read after its home screen's pictures, never

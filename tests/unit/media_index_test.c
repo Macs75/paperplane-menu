@@ -73,6 +73,10 @@ void test_media_index(void)
 	CHECK(!pp_name_visible("labels", 1, gba));
 	CHECK_EQ(pp_media_dir_kind("Screenshots"), MD_SHOTS);
 	CHECK(!pp_name_visible("screenshots", 1, gba));
+	CHECK_EQ(pp_media_dir_kind("Box3D"), MD_BOX3D);
+	CHECK_EQ(pp_media_dir_kind("titles"), MD_TITLES);
+	CHECK_EQ(pp_media_dir_kind("logos"), MD_LOGOS);
+	CHECK(!pp_name_visible("box3d", 1, gba) && !pp_name_visible("Titles", 1, gba) && !pp_name_visible("logos", 1, gba));
 
 	char dir[512];
 	struct pp_listing l;
@@ -127,6 +131,23 @@ void test_media_index(void)
 	CHECK_EQ(l.media_dirs, MD_MEDIA);
 	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &l, &ix), 0);
 	CHECK_STR(ix_rel(&ix, ix.art[0]), ".media/Mario.png");
+	pp_media_index_free(&ix);
+	pp_listing_free(&l);
+
+	/* Game picture's own folders (gamepic.h): each its column, a system with only one of them found too. */
+	puts_("Roms/NES/box3d/mario.PNG", "p");
+	puts_("Roms/NES/titles/Mario.jpg", "p");
+	puts_("Roms/NES/logos/Mario.png", "p");
+	CHECK_EQ(pp_list_dir(dir, nes, &l, NULL, NULL), 0);
+	CHECK_EQ(l.count, 1);
+	CHECK_EQ(l.media_dirs, MD_MEDIA | MD_BOX3D | MD_TITLES | MD_LOGOS);
+	CHECK_EQ(l.src_media[0], l.media_dirs);
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &l, &ix), 0);
+	CHECK_STR(ix_rel(&ix, ix.art[0]), ".media/Mario.png");
+	CHECK_STR(ix_rel(&ix, ix.box3d[0]), "box3d/mario.PNG");
+	CHECK_STR(ix_rel(&ix, ix.title[0]), "titles/Mario.jpg");
+	CHECK_STR(ix_rel(&ix, ix.logo[0]), "logos/Mario.png");
+	CHECK(ix.n_box3d == 1 && ix.n_title == 1 && ix.n_logo == 1 && ix.n_shot == 0);
 	pp_media_index_free(&ix);
 	pp_listing_free(&l);
 

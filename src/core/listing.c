@@ -37,6 +37,9 @@ unsigned pp_media_dir_kind(const char *name)
 	if (!strcasecmp(name, ".videos")) return MD_VIDEOS;
 	if (!strcasecmp(name, "labels")) return MD_LABELS;
 	if (!strcasecmp(name, "screenshots")) return MD_SHOTS;
+	if (!strcasecmp(name, "box3d")) return MD_BOX3D;
+	if (!strcasecmp(name, "titles")) return MD_TITLES;
+	if (!strcasecmp(name, "logos")) return MD_LOGOS;
 	return 0;
 }
 
@@ -184,7 +187,7 @@ static int add_dir(struct growing *g, const char *path, int src, const char *con
 		if ((++g->seen & 0xFF) == 0 && pause_check) pause_check();
 		int is_dir = entry_is_dir(d, e);
 		if (is_dir) { /* no extra read: it is in this stream */
-			l->src_media[src] |= (unsigned char)pp_media_dir_kind(e->d_name);
+			l->src_media[src] |= (unsigned short)pp_media_dir_kind(e->d_name);
 			if (ports && pp_name_visible(e->d_name, 1, NULL)) l->src_media[src] |= MD_PORT_DIRS; /* a folder other lists show */
 		}
 		if (!is_dir && (e->d_name[0] | 0x20) == 'g' && !strcasecmp(e->d_name, "gamelist.xml")) l->gamelist |= 1u << src;

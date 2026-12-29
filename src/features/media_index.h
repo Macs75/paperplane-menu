@@ -11,6 +11,7 @@
  *            theme's Shelf's other cover picture: shelfv.h SHF_SOURCE_*)
  *   shot:    screenshots/<game>.png, screenshots/<game>.jpg, screenshots/<game>.jpeg (the scraper's, scraper.h;
  *            a Shelf's cover picture too)
+ *   box3d, title, logo: box3d/, titles/ and logos/<game>.png, .jpg, .jpeg ("Game picture": gamepic.h)
  * (common conventions, all in the game's own folder). In the Ports folder (MD_PORT_DIRS), a script none of
  * these has a picture for gets its port's own (port_art.h). */
 #ifndef PP_MEDIA_INDEX_H
@@ -24,17 +25,18 @@ struct pp_media_index {
 	uint32_t *video;
 	uint32_t *label;
 	uint32_t *shot;
+	uint32_t *box3d, *title, *logo;
 	char *pool;
 	size_t count;    /* the listing's count */
-	unsigned n_art, n_video, n_label, n_shot;
+	unsigned n_art, n_video, n_label, n_shot, n_box3d, n_title, n_logo;
 };
 
 /* dirs are the folders that were listed; l their listing. A game's pictures are those beside it. 0, or -1 with nothing
  * kept (no memory). */
 int pp_media_index_build(const char *const *dirs, int n, const struct pp_listing *l, struct pp_media_index *out);
 void pp_media_index_free(struct pp_media_index *ix);
-/* The full path of an item's picture, clip, label or screenshot, dir the folder it is in, rel an art[], video[], label[] or
- * shot[] value of its
+/* The full path of an item's picture, clip, label or screenshot, dir the folder it is in, rel an art[], video[], label[],
+ * shot[], box3d[], title[] or logo[] value of its
  * index ix, into out
  * (len bytes): "" for none, or when it does not fit. */
 void pp_media_index_path(const struct pp_media_index *ix, const char *dir, uint32_t rel, char *out, size_t len);

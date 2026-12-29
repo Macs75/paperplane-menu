@@ -23,8 +23,10 @@ struct pp_item {
  * .videos, which are only read when the first two have nothing for a game. MD_PORT_DIRS: a Ports listing
  * (PP_EXT_NO_DIRS) saw a port's own folder, which may hold the port's pictures (port_art.h). MD_LABELS: labels, the
  * cartridges' and discs' label scans, for a theme's Shelf (shelfv.h SHF_SOURCE_*). MD_SHOTS: screenshots, the games'
- * screenshots the scraper fetches (scraper.h). */
-enum pp_media_dir { MD_BOXART = 1, MD_VIDEO = 2, MD_MEDIA = 4, MD_VIDEOS = 8, MD_PORT_DIRS = 16, MD_LABELS = 32, MD_SHOTS = 64 };
+ * screenshots the scraper fetches (scraper.h). MD_BOX3D, MD_TITLES, MD_LOGOS: box3d, titles and logos, the other
+ * pictures "Game picture" can show (gamepic.h). */
+enum pp_media_dir { MD_BOXART = 1, MD_VIDEO = 2, MD_MEDIA = 4, MD_VIDEOS = 8, MD_PORT_DIRS = 16, MD_LABELS = 32, MD_SHOTS = 64,
+                    MD_BOX3D = 128, MD_TITLES = 256, MD_LOGOS = 512 };
 #define MD_ART_DIRS (MD_BOXART | MD_MEDIA | MD_PORT_DIRS)
 #define MD_VIDEO_DIRS (MD_VIDEO | MD_VIDEOS)
 
@@ -33,7 +35,7 @@ struct pp_listing {
 	size_t count;
 	char *pool;
 	unsigned media_dirs; /* enum pp_media_dir bits, of all the folders */
-	unsigned char src_media[PP_LIST_DIRS]; /* ... of each */
+	unsigned short src_media[PP_LIST_DIRS]; /* ... of each */
 	unsigned gamelist;   /* a bit for each folder with a gamelist.xml (any case): ratings and synopses (ppinfo.h) */
 };
 

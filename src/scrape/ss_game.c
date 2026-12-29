@@ -91,9 +91,13 @@ int ss_game_read(const struct ssj *j, int jeu, const char *lang, const char *con
 	if (genre >= 0) pick_text(j, ssj_get(j, genre, "noms"), "langue", langs, nl, 0, g->genre, sizeof g->genre, NULL, 0);
 	int medias = ssj_get(j, jeu, "medias");
 	static const char *const box[] = { "box-2D" }, *const shot[] = { "ss", "sstitle" }, *const label[] = { "support-texture" },
-	                         *const video[] = { "video-normalized", "video" };
+	                         *const video[] = { "video-normalized", "video" }, *const box3d[] = { "box-3D" },
+	                         *const title[] = { "sstitle" }, *const logo[] = { "wheel", "wheel-hd" };
 	media_pick(j, medias, box, 1, regions, nreg, &g->media[SK_BOX]);
+	media_pick(j, medias, box3d, 1, regions, nreg, &g->media[SK_BOX3D]);
 	media_pick(j, medias, shot, 2, regions, nreg, &g->media[SK_SHOT]);
+	media_pick(j, medias, title, 1, regions, nreg, &g->media[SK_TITLE]);
+	media_pick(j, medias, logo, 2, regions, nreg, &g->media[SK_LOGO]);
 	media_pick(j, medias, label, 1, regions, nreg, &g->media[SK_LABEL]);
 	media_pick(j, medias, video, 2, regions, nreg, &g->media[SK_VIDEO]);
 	return 0;

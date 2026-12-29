@@ -65,13 +65,41 @@ Files go beside the games on `GAMES`, named after the game's file without its ex
 | What | Where | Example for `Roms/gba/Advance Wars (USA).gba` |
 | --- | --- | --- |
 | Box art | `boxart/<game>.png` or `.jpg` | `Roms/gba/boxart/Advance Wars (USA).png` |
+| 3D box | `box3d/<game>.png` or `.jpg` | `Roms/gba/box3d/Advance Wars (USA).png` |
+| Screenshot | `screenshots/<game>.png` or `.jpg` | `Roms/gba/screenshots/Advance Wars (USA).png` |
+| Title screen | `titles/<game>.png` or `.jpg` | `Roms/gba/titles/Advance Wars (USA).png` |
+| Logo | `logos/<game>.png` or `.jpg` | `Roms/gba/logos/Advance Wars (USA).png` |
 | Preview clip | `video/<game>.mp4` | `Roms/gba/video/Advance Wars (USA).mp4` |
 
 `.media/` and `.videos/` are used when `boxart/` and `video/` have no file. Pictures: PNG or JPEG, best under about
 1000 pixels a side. Clips: MP4 with H.264 video (Main or Baseline profile) and AAC audio; 320 x 240 at up to 30 fps
-is recommended. Settings: "Show preview video" and "Play preview audio", both on by default. The screensaver plays the
-same clips, from each system's own folder, full screen (Settings: "Screensaver delay", 2 m by default, and
-"Screensaver sound", Off by default).
+is recommended. With Wi-Fi, Settings > Apps > Scraper downloads all of these; there, 3D box, Screenshot, Title screen,
+Logo and Video are Off until turned on.
+
+Settings > Appearance has four settings for a game list with a preview:
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Game picture | Which picture the preview shows, see below | Box art |
+| Show preview video | On or Off: plays the game's clip | On |
+| Play preview audio | On or Off: the clip's sound | On |
+| Preview video delay | 0.5, 0.8, 1, 2, 3, 5 or 10 s: how long a game stays selected before its clip starts | 0.8 s |
+
+"Game picture" is one of the pictures above, or several of them put together:
+
+| Game picture | Shows |
+| --- | --- |
+| Box art, 3D box, Screenshot, Title screen, Logo | That picture |
+| Mix, screenshot | The screenshot, with the 3D box at its lower left and the logo above |
+| Mix, title screen | The title screen, with a smaller 3D box at its lower left |
+| Screenshot and logo | The screenshot, with the logo above |
+
+Nothing stands in for a picture that is missing: a game without the chosen one shows none, and a mix leaves its place
+empty and shows the others. A theme that shows the games on a Shelf (Cart, Pixel) chooses its own
+pictures and plays no clips: "Game picture" and "Preview video delay" are then not in Settings, and keep their values.
+
+The screensaver plays the same clips, from each system's own folder, full screen (Settings: "Screensaver delay", 2 m by
+default, and "Screensaver sound", Off by default).
 
 Settings are saved in `GAMES/PaperPlane/settings.txt`, RetroArch's in `GAMES/PaperPlane/retroarch.cfg`, and a log
 of each boot in `GAMES/PaperPlane/logs/` (the newest 100 are kept).

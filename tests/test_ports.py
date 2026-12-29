@@ -595,7 +595,7 @@ class TestSettingsRows(Ports, WifiBase):
     missing."""
     WITH_PM = ["tab-general", "volume", "brightness", "time", "power", "button-sounds", "screensaver", "screensaver-sound",
                "resume-game", "game-switcher", "focus", "diag-logs", "about",
-               "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-video", "game-video-audio", "menu-controls",
+               "tab-appearance", "theme", "background", "accent", "font", "text-size", "game-picture", "game-video", "game-video-audio", "video-delay", "menu-controls",
                "tab-network", "wifi",
                "tab-apps", "files", "xfer", "portmaster", "ra-menu", "ra-reset", "input-test",
                "page-power", "screen-off", "sleep-after", "auto-off", "power-button",

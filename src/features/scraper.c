@@ -47,12 +47,13 @@ void pp_scr_check(void)
 
 /* ---- the choices ---- */
 
-static const char *const g_tick_key[SCR_T_COUNT] = { "boxart", "screenshot", "label", "video", "rating", "synopsis" };
+static const char *const g_tick_key[SCR_T_COUNT] = { "boxart", "box3d", "screenshot", "title", "logo", "label", "video", "rating",
+                                                   "synopsis" };
 static const char *const g_region_key[SCR_R_COUNT] = { "auto", "us", "eu", "jp", "wor" };
 
 void pp_scr_settings_default(struct pp_scr_settings *s)
 {
-	static const int on[SCR_T_COUNT] = { 1, 0, 1, 0, 1, 1 };
+	static const int on[SCR_T_COUNT] = { 1, 0, 0, 0, 0, 1, 0, 1, 1 };
 	memset(s, 0, sizeof *s);
 	memcpy(s->tick, on, sizeof on);
 	s->region = SCR_R_AUTO;

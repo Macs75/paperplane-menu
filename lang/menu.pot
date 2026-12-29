@@ -237,6 +237,14 @@ msgid "Tap to power"
 msgstr ""
 
 #: src/core/settings.c
+msgid "Preview video delay"
+msgstr ""
+
+#: src/core/settings.c
+msgid "Game picture"
+msgstr ""
+
+#: src/core/settings.c
 #, c-format
 msgid "%d s"
 msgstr ""
@@ -300,6 +308,43 @@ msgstr ""
 
 #: src/core/settings.c
 msgid "Stable"
+msgstr ""
+
+#: src/core/settings.c
+#, c-format
+msgid "%d.%d s"
+msgstr ""
+
+#: src/core/settings.c src/features/scraper_screen.c
+msgid "Box art"
+msgstr ""
+
+#: src/core/settings.c src/features/scraper_screen.c
+msgid "3D box"
+msgstr ""
+
+#: src/core/settings.c src/features/hotkeys.c src/features/scraper_screen.c
+msgid "Screenshot"
+msgstr ""
+
+#: src/core/settings.c src/features/scraper_screen.c
+msgid "Title screen"
+msgstr ""
+
+#: src/core/settings.c src/features/scraper_screen.c
+msgid "Logo"
+msgstr ""
+
+#: src/core/settings.c
+msgid "Mix, screenshot"
+msgstr ""
+
+#: src/core/settings.c
+msgid "Mix, title screen"
+msgstr ""
+
+#: src/core/settings.c
+msgid "Screenshot and logo"
 msgstr ""
 
 #: src/core/settings.c
@@ -1772,10 +1817,6 @@ msgstr ""
 msgid "Show FPS"
 msgstr ""
 
-#: src/features/hotkeys.c src/features/scraper_screen.c
-msgid "Screenshot"
-msgstr ""
-
 #: src/features/hotkeys.c
 msgid "RetroArch menu"
 msgstr ""
@@ -2042,10 +2083,6 @@ msgstr ""
 
 #: src/features/scraper_screen.c
 msgid "Systems"
-msgstr ""
-
-#: src/features/scraper_screen.c
-msgid "Box art"
 msgstr ""
 
 #: src/features/scraper_screen.c

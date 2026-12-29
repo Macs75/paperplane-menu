@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "gamepic.h"
 #include "theme.h"
 
 enum pp_power_button { PWR_ASK = 0, PWR_OFF_NOW = 1 };
@@ -46,6 +47,9 @@ struct pp_settings {
 	int time_zone;        /* an index into pp_zones (tz.h): "Time zone" */
 	int game_video;       /* "Show preview video": play a game's clip in the art area. 1 on */
 	int game_video_audio; /* "Play preview audio": with its sound. 1 on (the default) */
+	int video_delay_ms;   /* "Preview video delay": the selection rests this long before its clip starts; 500 to 10000,
+	                         800 by default */
+	int game_picture;     /* "Game picture": enum pp_game_picture (gamepic.h), box art by default */
 	char theme[PP_THEME_ID_MAX + 4]; /* "Theme": the theme's id (hangar-list by default) */
 	int background;       /* "Background": PP_SET_THEME (the theme's base roles and background pictures, the default)
 	                         or an index into pp_palettes (theme.h) */
@@ -130,6 +134,8 @@ int pp_settings_parse(struct pp_settings *s, const char *text, size_t len);
 /* Single system mode adds focus (off | a system's folder): a file without it has Off. */
 /* Show menu controls adds menu_controls (on | off): a file without it has On. */
 /* Tap to power adds tap_to_power (on | off): a file without it has On. */
+/* Preview video delay adds video_delay_ms (500 to 10000) and Game picture adds game_picture (gamepic.h gp_words), each
+ * written once it is not the default. */
 /* Themes: theme=<id>; background, accent and font are "theme" or a palette's, preset's or font's word; theme_roles=
  * <role>:<rrggbb>,... (every role of theme.h, once each; else the line is ignored) and theme_font=<font word>, written
  * after the other lines for a theme other than Hangar once known. A file without them has hangar-list and Theme. */
@@ -144,7 +150,7 @@ enum pp_setting_id {
 	SET_GAME_SWITCHER, SET_PSP_EMULATOR, SET_CLOCK, SET_TIME_ZONE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_THEME, SET_BACKGROUND, SET_ACCENT, SET_FONT,
 	SET_TEXT_SIZE,
 	SET_BUTTON_SOUNDS, SET_DIAG_LOGS, SET_LANGUAGE, SET_SCREENSAVER_SOUND, SET_SCREENSAVER, SET_GAME_LIST, SET_UPDATE_CHANNEL,
-	SET_FOCUS, SET_MENU_CONTROLS, SET_TAP_TO_POWER, SET_COUNT
+	SET_FOCUS, SET_MENU_CONTROLS, SET_TAP_TO_POWER, SET_VIDEO_DELAY, SET_GAME_PICTURE, SET_COUNT
 };
 /* The label and the value as shown, in the language in force (lang.h); for example "1 m". The time zone's shows its
  * offset now (tz.h); the language's is its own name. */
@@ -155,7 +161,7 @@ void pp_settings_volume_bt(int bt);
 void pp_setting_value(const struct pp_settings *s, enum pp_setting_id id, char *out, size_t len);
 /* 1 for a row that cannot act, by another row: Sleep delay while Screen off delay is Never (its count starts at the
  * timer's screen off; a Power tap or the lid sleeps at once anyway), Screensaver sound while Screensaver delay is Off,
- * Play preview audio while Show preview video is Off. Power off delay is never dimmed: any sleep starts it. Settings
+ * Play preview audio and Preview video delay while Show preview video is Off. Power off delay is never dimmed: any sleep starts it. Settings
  * shows the row dimmed, its value as "Never" (the sounds' as "Off": pp_setting_value), and it does not step (pp_setting_step); its own value stays as it was and shows
  * again when that row has a time. */
 int pp_setting_locked(const struct pp_settings *s, enum pp_setting_id id);

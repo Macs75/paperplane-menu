@@ -18,16 +18,16 @@ struct pp_image {
 };
 
 #define PP_MEDIA_PATH 1024
-#define PP_MEDIA_DWELL_MS 800 /* the selection rests this long before a clip starts */
+#define PP_MEDIA_ART (3 * PP_MEDIA_PATH + 8) /* a picture's path, or a mix of three (gamepic.h) */
 
 /* What the screen shows now. dir and index only identify the entry. */
 struct pp_media_want {
 	int active;                 /* 0: no art area on screen */
 	const void *dir;
 	int index;
-	char art[PP_MEDIA_PATH];    /* full paths, "" for none */
+	char art[PP_MEDIA_ART];     /* full paths, "" for none; a picture's can be a mix (gamepic.h) */
 	char video[PP_MEDIA_PATH];
-	char near_art[2][PP_MEDIA_PATH]; /* the entries above and below, decoded after it */
+	char near_art[2][PP_MEDIA_ART]; /* the entries above and below, decoded after it */
 	/* Pictures and clips are scaled to fit box_w x box_h: the art area's (another size drops the pictures made for the
 	 * last), or the screensaver's. saver 1: the screensaver's clip (screensaver.h), not the art area's: asked for at
 	 * once (no dwell), played once to its end (pp_media_ended), whatever "Show preview video" and "Play preview audio" say,
@@ -37,8 +37,8 @@ struct pp_media_want {
 
 enum { PP_MEDIA_REDRAW = 1, PP_MEDIA_FRAME = 2 };
 
-/* "Show preview video" and "Play preview audio". A change stops a clip that is playing. */
-void pp_media_configure(int video_on, int audio_on);
+/* "Show preview video", "Play preview audio" and "Preview video delay" (ms). A change stops a clip that is playing. */
+void pp_media_configure(int video_on, int audio_on, int delay_ms);
 /* Call after anything that can change the selection. Cheap when nothing changed. A new entry
  * stops the clip at once, shows its art if the cache has it (else asks for it), and starts
  * the dwell for its clip. */

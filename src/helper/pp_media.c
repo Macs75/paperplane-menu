@@ -280,6 +280,79 @@ out:
 	return rc;
 }
 
+/* ---- a mix of three pictures (media_proto.h MEDIA_MIX, gamepic.h) ---- */
+
+/* src (sw x sh) over dst (dw x dh) at x, y: both 0xAARRGGBB with straight alpha, as the menu takes them. */
+static void mix_over(uint32_t *dst, int dw, int dh, const uint32_t *src, int sw, int sh, int x, int y)
+{
+	for (int j = 0; j < sh; j++) {
+		if (y + j < 0 || y + j >= dh) continue;
+		for (int i = 0; i < sw; i++) {
+			if (x + i < 0 || x + i >= dw) continue;
+			const uint32_t s = src[(size_t)j * (size_t)sw + (size_t)i], sa = s >> 24;
+			uint32_t *d = &dst[(size_t)(y + j) * (size_t)dw + (size_t)(x + i)];
+			if (!sa) continue;
+			const uint32_t under = (*d >> 24) * (255 - sa), a = sa * 255 + under; /* alpha times 255 */
+			uint32_t px = (a + 127) / 255 << 24;
+			for (int c = 0; c < 24; c += 8)
+				px |= (((s >> c & 0xFF) * sa * 255 + (*d >> c & 0xFF) * under + a / 2) / a) << c;
+			*d = px;
+		}
+	}
+}
+
+/* The mix in spec into dst (a missing piece: the others keep their places), which holds MEDIA_MAX_W x MEDIA_MAX_H. The canvas is the box's, no taller and no
+ * wider than the three (or the two, without a logo) need, so that the three stay together in a tall or a wide art area. */
+static int decode_mix(const char *spec, int maxw, int maxh, uint32_t *dst, int *ow, int *oh, int *alpha, char *why, size_t whylen)
+{
+	static uint32_t layer[MEDIA_MAX_W * MEDIA_MAX_H]; /* one picture at a time, on the main thread */
+	char part[3][1100];
+	const char *p = spec;
+	for (int k = 0; k < 3; k++) {
+		if (*p++ != MEDIA_MIX) { snprintf(why, whylen, "mix"); return -1; }
+		size_t n = strcspn(p, "\x1f");
+		if (n >= sizeof part[k]) { snprintf(why, whylen, "mix"); return -1; }
+		memcpy(part[k], p, n);
+		part[k][n] = 0;
+		p += n;
+	}
+	int w = maxw < MEDIA_MAX_W ? maxw : MEDIA_MAX_W, h = maxh < MEDIA_MAX_H ? maxh : MEDIA_MAX_H, drawn = 0, back_x = -1;
+	if (w < 1 || h < 1) { snprintf(why, whylen, "mix"); return -1; }
+	const int logo = part[2][0] != 0, box = part[1][0] != 0, tall = logo ? 90 : 80; /* without a logo no row for it: a lower canvas, the background as large, the box smaller */
+	if (h > w * tall / 100) h = w * tall / 100;
+	if (h < 1) h = 1;
+	if (w > h * (logo ? 140 : 160) / 100) w = h * (logo ? 140 : 160) / 100;
+	if (w < 1) w = 1;
+	memset(dst, 0, (size_t)w * (size_t)h * sizeof *dst);
+	const int full_h = h;
+	for (int k = 0; k < 3; k++) { /* percent of the canvas: the most each may take */
+		const int most_w[3] = { box ? 90 : 100, logo ? 40 : 31, 66 }, most_h[3] = { logo ? 78 : 88, logo ? 62 : 52, 30 };
+		int lw = 0, lh = 0, la = 0, mw = w * most_w[k] / 100, mh = full_h * most_h[k] / 100;
+		if (!part[k][0] || !strcmp(part[k], MEDIA_MISSING)) continue; /* its place stays empty */
+		if (decode_picture(part[k], mw > 0 ? mw : 1, mh > 0 ? mh : 1, layer, &lw, &lh, &la, why, whylen) < 0) continue;
+		if (k == 1 && !logo && lw > lh && /* a box wider than tall (SNES): as wide as it needs to look the same size */
+		    decode_picture(part[k], w * 46 / 100 > 0 ? w * 46 / 100 : 1, mh > 0 ? mh : 1, layer, &lw, &lh, &la, why, whylen) < 0) continue;
+		if (k == 0 && !logo && lh + h * 6 / 100 < h) h = lh + h * 6 / 100; /* no empty rows above it */
+		/* The background to the right (in the middle without a box), its bottom a little above the box's; the box at the lower left, without a logo
+		 * half over the background's edge; the logo above, centred over the background. */
+		const int x = k == 0 ? (box ? w - lw : (w - lw) / 2) : k == 1 ? (!logo && back_x > lw / 2 ? back_x - lw / 2 : 0) : box ? w - w * 45 / 100 - lw / 2 : (w - lw) / 2, y = k == 0 ? (logo ? h * 94 / 100 : h - full_h * 6 / 100) - lh : k == 1 ? h - lh : 0;
+		mix_over(dst, w, h, layer, lw, lh, x + lw > w ? w - lw : x, y);
+		if (k == 0) back_x = x;
+		drawn++;
+	}
+	if (!drawn) return -1; /* why: the last one's */
+	*ow = w;
+	*oh = h;
+	*alpha = 1;
+	return 0;
+}
+
+/* A picture or a mix, as "A" asks for it. */
+static int decode_art(const char *path, int maxw, int maxh, uint32_t *dst, int *ow, int *oh, int *alpha, char *why, size_t whylen)
+{
+	return (*path == MEDIA_MIX ? decode_mix : decode_picture)(path, maxw, maxh, dst, ow, oh, alpha, why, whylen);
+}
+
 /* ---- covers for the cover cache (ppc.h, the "C" request) ---- */
 
 /* The menu asks for one cover at a time; the queue only absorbs a few more. */
@@ -2233,7 +2306,7 @@ static void art_one(void)
 	char why[64] = "";
 	int w = 0, h = 0, alpha = 0;
 	uint64_t t0 = now_ms();
-	if (decode_picture(r.path, r.w, r.h, slot_px(s), &w, &h, &alpha, why, sizeof why) < 0) {
+	if (decode_art(r.path, r.w, r.h, slot_px(s), &w, &h, &alpha, why, sizeof why) < 0) {
 		say("a %d - 0 0 0 %llu %s", r.id, (unsigned long long)(now_ms() - t0), why);
 		return;
 	}
@@ -2357,7 +2430,7 @@ static int cli_art(int argc, char **argv)
 	int w = 0, h = 0, alpha = 0;
 	char why[64] = "";
 	uint64_t t0 = now_us();
-	int rc = decode_picture(argv[2], atoi(argv[3]), atoi(argv[4]), px, &w, &h, &alpha, why, sizeof why);
+	int rc = decode_art(argv[2], atoi(argv[3]), atoi(argv[4]), px, &w, &h, &alpha, why, sizeof why);
 	uint64_t us = now_us() - t0;
 	if (rc < 0) { printf("fail %s us=%llu\n", why, (unsigned long long)us); return 1; }
 	printf("ok w=%d h=%d alpha=%d us=%llu\n", w, h, alpha, (unsigned long long)us);

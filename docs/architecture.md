@@ -127,7 +127,8 @@ Background and Accent colour in Settings > Appearance can replace.
 | Game list | `shelf` | `src/features/shelf.c`, `src/features/flip.c` |
 
 The Shelf has two styles, Shelf and Flip; a theme that offers Flip lets Settings > Appearance > Game list choose
-between them. Hangar - List and Hangar - Grid are built into the code (`thm_hangar()` in `src/features/themev2.c`).
+between them. In `list-preview`, Settings > Appearance > Game picture chooses what the preview shows
+(`src/features/gamepic.c`). Hangar - List and Hangar - Grid are built into the code (`thm_hangar()` in `src/features/themev2.c`).
 Every other theme is a pack per screen size, `<W>x<H>.pack` (`src/features/themepack.h`), made by the theme converter
 and read on a thread of its own; its values are described in `src/features/themev2.h` and `src/features/shelfv.h`.
 [themes.md](themes.md) lists the built-in themes and their views.
@@ -173,7 +174,7 @@ line (`pp_screen=WxH`, with `pp_rotate`). Adding a device is described in PaperP
 
 | Program | Role |
 | --- | --- |
-| `pp-media` | Decodes box art and preview clips, plays their sound and makes the covers for the cover cache (`src/helper/pp_media.c`). A separate process, so that a damaged file can end only the helper. Started when a picture or clip is first needed, stopped before a game and before sleep. Protocol: `src/features/media_proto.h`; menu side: `src/features/media.c` |
+| `pp-media` | Decodes a game's pictures and preview clips, puts together the mixes of Game picture, plays the clips' sound and makes the covers for the cover cache (`src/helper/pp_media.c`). A separate process, so that a damaged file can end only the helper. Started when a picture or clip is first needed, stopped before a game and before sleep. Protocol: `src/features/media_proto.h`; menu side: `src/features/media.c` |
 | `pp-scrape` | The ScreenScraper scraper (`src/scrape/pp_scrape.c`). Started only from the Scraper screen, in its own process group at the lowest priority, and stopped for each game and each sleep (`src/features/scraper.h`). It writes pictures and clips beside the games and merges texts into each system's `gamelist.xml` |
 | `pp-raproxy` | RetroAchievements (`src/raproxy/pp_raproxy.c`, a C port of RAOfflineProxy): checks the login, answers the emulators on 127.0.0.1 during a game, keeps unlocks earned offline and sends them later. Never started at boot unless unlocks are waiting, and then only after the first frame, once Wi-Fi is connected (`src/features/cheevos.h`) |
 | `ppthemec` | Converts community themes on the device |

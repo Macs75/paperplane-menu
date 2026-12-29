@@ -779,7 +779,8 @@ static const int g_tab_rows[PAGE_COUNT][ROWS_MAX] = {
 	{ SET_VOLUME, SET_BRIGHTNESS, ROW_PAGE(PAGE_TIME), ROW_PAGE(PAGE_POWER), SET_BUTTON_SOUNDS, SET_SCREENSAVER, SET_SCREENSAVER_SOUND,
 	  SET_RESUME_GAME, SET_GAME_SWITCHER, SET_FOCUS, SET_PSP_EMULATOR, ROW_CARD, SET_DIAG_LOGS, SET_UPDATE_CHANNEL, ROW_UPDATE, ROW_ABOUT,
 	  ROW_END },
-	{ SET_THEME, SET_GAME_LIST, SET_BACKGROUND, SET_ACCENT, SET_FONT, SET_TEXT_SIZE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO, SET_MENU_CONTROLS,
+	{ SET_THEME, SET_GAME_LIST, SET_BACKGROUND, SET_ACCENT, SET_FONT, SET_TEXT_SIZE, SET_GAME_PICTURE, SET_GAME_VIDEO, SET_GAME_VIDEO_AUDIO,
+	  SET_VIDEO_DELAY, SET_MENU_CONTROLS,
 	  ROW_END },
 	{ ROW_WIFI, ROW_BT, ROW_SSH, ROW_TAILSCALE, ROW_SYNCTHING, ROW_END },
 	{ ROW_HK(PP_HK_HOTKEY), ROW_HK(PP_HK_FF_HOLD), ROW_HK(PP_HK_FF_TOGGLE), ROW_HK(PP_HK_SAVE), ROW_HK(PP_HK_LOAD),
@@ -797,10 +798,11 @@ _Static_assert(PP_HK_COUNT + 2 <= ROWS_MAX, "the Hotkeys tab's rows and its ROW_
  * xfer_screen.h). Bluetooth: PaperPlane's (bt.h). Power off delay: with rtc1's wake alarm on the
  * H700 (PP_WAKE_ALARM_RTC1, sleep_h700.h), always on the RK3326 (rtc0's). Tap to power: where the device's power chip
  * has the setting (power_hold.h). Resume game and the RetroArch rows: with games; PSP emulator: with standalone PPSSPP (psp_sa.h); Show preview video and its audio: with box art and
- * clips; Files: where the file rules hold. Install PortMaster: with
+ * clips; Game picture and Preview video delay: unless the theme's game lists are the Shelf; Files: where the file rules hold. Install PortMaster: with
  * Ports (ports.h) and Wi-Fi (it downloads; without Wi-Fi PortMaster is copied from a computer) while
  * Roms/ports/PortMaster.sh is missing (looked at when Settings opens). The rest: everywhere. */
 static int flip_offered(void);
+static const struct shf_values *theme_shelf(void);
 static int row_shown(int kind)
 {
 	switch (kind) {
@@ -828,6 +830,8 @@ static int row_shown(int kind)
 		return pp_power_hold_available();
 	case SET_GAME_VIDEO: case SET_GAME_VIDEO_AUDIO:
 		return 1;
+	case SET_GAME_PICTURE: case SET_VIDEO_DELAY: /* the preview's: not with a theme whose game lists are the Shelf */
+		return !theme_shelf();
 	case SET_GAME_LIST: /* a theme with Flip, its pack read (flip.h) */
 		return flip_offered();
 	case ROW_FILES:
@@ -897,7 +901,8 @@ static void log_settings_rows(void)
 		{ SET_RESUME_GAME, "resume-game" },
 		{ SET_GAME_SWITCHER, "game-switcher" }, { SET_FOCUS, "focus" }, { SET_PSP_EMULATOR, "psp-emulator" },
 		{ SET_CLOCK, "clock" }, { SET_TIME_ZONE, "time-zone" }, { ROW_TIME_AUTO, "time-auto" }, { SET_DIAG_LOGS, "diag-logs" },
-		{ SET_GAME_VIDEO, "game-video" }, { SET_GAME_VIDEO_AUDIO, "game-video-audio" }, { SET_MENU_CONTROLS, "menu-controls" }, { SET_THEME, "theme" },
+		{ SET_GAME_VIDEO, "game-video" }, { SET_GAME_VIDEO_AUDIO, "game-video-audio" }, { SET_VIDEO_DELAY, "video-delay" },
+		{ SET_GAME_PICTURE, "game-picture" }, { SET_MENU_CONTROLS, "menu-controls" }, { SET_THEME, "theme" },
 		{ SET_GAME_LIST, "game-list" },
 		{ SET_BACKGROUND, "background" }, { SET_ACCENT, "accent" }, { SET_FONT, "font" }, { SET_TEXT_SIZE, "text-size" },
 		{ ROW_FILES, "files" }, { ROW_XFER, "xfer" }, { ROW_SCRAPER, "scraper" }, { ROW_CHEEVOS, "retroachievements" },
@@ -3096,7 +3101,7 @@ static int split_view(void)
 	struct pp_dir *d = ui.stack[ui.depth - 1];
 	if (atomic_load(&d->state) != DIR_READY || d->list.count == 0) return 0;
 	unsigned m = d->list.media_dirs;
-	return (m & MD_ART_DIRS) || ((m & MD_VIDEO_DIRS) && ui.set && ui.set->game_video) || sys_has_gamelist(d);
+	return (m & gp_dirs(ui.set ? ui.set->game_picture : GP_BOXART)) || ((m & MD_VIDEO_DIRS) && ui.set && ui.set->game_video) || sys_has_gamelist(d);
 }
 
 /* ---- the Shelf (shelf.h): a theme's game-list view ---- */
@@ -3128,11 +3133,17 @@ static int lists_are_shelf(void)
 	return pack_state() != CR_READY || cr_shelf(NULL);
 }
 
-/* The active theme offers Flip (its Shelf values say so; never on a TV, where the menu is Hangar): Settings shows
- * "Game list". */
+/* The active theme's Shelf values, its pack read; NULL for a theme with another view (never on a TV, where the menu is
+ * Hangar). */
+static const struct shf_values *theme_shelf(void)
+{
+	return !g_on_tv && ui.theme_known && pack_dir() && pack_state() == CR_READY ? cr_shelf(NULL) : NULL;
+}
+
+/* The active theme offers Flip (its Shelf values say so): Settings shows "Game list". */
 static int flip_offered(void)
 {
-	const struct shf_values *sv = !g_on_tv && ui.theme_known && pack_dir() && pack_state() == CR_READY ? cr_shelf(NULL) : NULL;
+	const struct shf_values *sv = theme_shelf();
 	return sv && sv->v[SHF_FLIP];
 }
 
@@ -3767,6 +3778,20 @@ static void media_path(const struct pp_dir *d, size_t item, uint32_t rel, char *
 	pp_media_index_path(&d->media, pp_dir_of(d, item), rel, out, len);
 }
 
+/* What the preview shows for an item: "Game picture"'s choice of its pictures (gamepic.h). */
+static void picture_path(const struct pp_dir *d, size_t item, char *out, size_t len)
+{
+	const struct pp_media_index *m = &d->media;
+	const uint32_t rel[GP_KINDS] = { m->art[item], m->box3d[item], m->shot[item], m->title[item], m->logo[item] };
+	static char path[GP_KINDS][PP_MEDIA_PATH]; /* the main thread's */
+	const char *p[GP_KINDS];
+	for (int k = 0; k < GP_KINDS; k++) {
+		media_path(d, item, rel[k], path[k], sizeof path[k]);
+		p[k] = path[k];
+	}
+	gp_choose(ui.set ? ui.set->game_picture : GP_BOXART, p, out, len);
+}
+
 int pp_ui_media_want(struct pp_media_want *w)
 {
 	w->active = 0;
@@ -3790,10 +3815,10 @@ int pp_ui_media_want(struct pp_media_want *w)
 	w->box_w = b.art.w - 2 * pp_chrome_border_px();
 	w->box_h = b.art.h - 2 * pp_chrome_border_px();
 	if (!atomic_load(&d->media_ready) || *sel < 0 || (size_t)*sel >= d->media.count) return 1;
-	media_path(d, (size_t)*sel, d->media.art[*sel], w->art, sizeof w->art);
+	picture_path(d, (size_t)*sel, w->art, sizeof w->art);
 	media_path(d, (size_t)*sel, d->media.video[*sel], w->video, sizeof w->video);
-	if (*sel + 1 < (int)d->media.count) media_path(d, (size_t)*sel + 1, d->media.art[*sel + 1], w->near_art[0], sizeof w->near_art[0]);
-	if (*sel > 0) media_path(d, (size_t)*sel - 1, d->media.art[*sel - 1], w->near_art[1], sizeof w->near_art[1]);
+	if (*sel + 1 < (int)d->media.count) picture_path(d, (size_t)*sel + 1, w->near_art[0], sizeof w->near_art[0]);
+	if (*sel > 0) picture_path(d, (size_t)*sel - 1, w->near_art[1], sizeof w->near_art[1]);
 	return 1;
 }
 
@@ -4233,7 +4258,7 @@ static void draw_settings(void)
 	                  : kind == SET_SCREENSAVER_SOUND ? (pp_setting_locked(ui.set, SET_SCREENSAVER_SOUND) ? HINT_NEEDS_SAVER : HINT_SAVER_SOUND)
 	                  : kind == SET_GAME_SWITCHER ? HINT_RECENT : kind == SET_FOCUS ? HINT_ONE_SYSTEM : kind == SET_GAME_VIDEO ? HINT_VIDEO
 	                  : kind == SET_TAP_TO_POWER ? HINT_TAP_TO_POWER
-	                  : kind == SET_GAME_VIDEO_AUDIO && pp_setting_locked(ui.set, SET_GAME_VIDEO_AUDIO) ? HINT_NEEDS_VIDEO
+	                  : (kind == SET_GAME_VIDEO_AUDIO || kind == SET_VIDEO_DELAY) && pp_setting_locked(ui.set, (enum pp_setting_id)kind) ? HINT_NEEDS_VIDEO
 	                  : kind == SET_SLEEP_AFTER ? (pp_setting_locked(ui.set, SET_SLEEP_AFTER) ? HINT_NEEDS_SCREEN_OFF : HINT_FROM_SCREEN_OFF)
 	                  : NULL;
 	const char *hint = kind == SET_THEME ? theme_hint() : kind == ROW_FILES ? T("Manage files on the card") : kind == ROW_XFER ? T("Copy files over Wi-Fi")
