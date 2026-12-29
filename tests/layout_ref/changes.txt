@@ -31,7 +31,5 @@ scraper.start  body
 scraper.video  body
 scraper-region.japan  body
 scraper-resume.resume  body
-scraper-signed-out.*  body
-scraper-signin.wrong  body
 scraper-stopped.*  body
 scraper-systems.count  body

@@ -333,9 +333,17 @@ static int decode_mix(const char *spec, int maxw, int maxh, uint32_t *dst, int *
 		if (k == 1 && !logo && lw > lh && /* a box wider than tall (SNES): as wide as it needs to look the same size */
 		    decode_picture(part[k], w * 46 / 100 > 0 ? w * 46 / 100 : 1, mh > 0 ? mh : 1, layer, &lw, &lh, &la, why, whylen) < 0) continue;
 		if (k == 0 && !logo && lh + h * 6 / 100 < h) h = lh + h * 6 / 100; /* no empty rows above it */
-		/* The background to the right (in the middle without a box), its bottom a little above the box's; the box at the lower left, without a logo
-		 * half over the background's edge; the logo above, centred over the background. */
-		const int x = k == 0 ? (box ? w - lw : (w - lw) / 2) : k == 1 ? (!logo && back_x > lw / 2 ? back_x - lw / 2 : 0) : box ? w - w * 45 / 100 - lw / 2 : (w - lw) / 2, y = k == 0 ? (logo ? h * 94 / 100 : h - full_h * 6 / 100) - lh : k == 1 ? h - lh : 0;
+		int x, y;
+		if (k == 0) { /* background: at the right, or centred without a box */
+			x = box ? w - lw : (w - lw) / 2;
+			y = (logo ? h * 94 / 100 : h - full_h * 6 / 100) - lh;
+		} else if (k == 1) { /* box: lower left, or half over the background's edge without a logo */
+			x = !logo && back_x > lw / 2 ? back_x - lw / 2 : 0;
+			y = h - lh;
+		} else { /* logo: at the top, centred over the background */
+			x = box ? w - w * 45 / 100 - lw / 2 : (w - lw) / 2;
+			y = 0;
+		}
 		mix_over(dst, w, h, layer, lw, lh, x + lw > w ? w - lw : x, y);
 		if (k == 0) back_x = x;
 		drawn++;

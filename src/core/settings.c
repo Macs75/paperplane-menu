@@ -345,12 +345,11 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 		s->update_channel == PP_UPDATE_BETA ? "beta" : "stable", s->focus[0] ? s->focus : "off", s->menu_controls ? "on" : "off",
 		s->tap_to_power ? "on" : "off");
 	if (n < 0 || (size_t)n >= len) return -1;
-	/* The theme's own roles and body font, once known, for a theme other than Hangar. */
-	if (n < 0 || (size_t)n >= len) return -1;
 	if (s->video_delay_ms != PP_VIDEO_DELAY_DEFAULT) n += snprintf(out + n, len - (size_t)n, "video_delay_ms=%d\n", s->video_delay_ms);
 	if (s->game_picture > GP_BOXART && s->game_picture < GP_COUNT && (size_t)n < len)
 		n += snprintf(out + n, len - (size_t)n, "game_picture=%s\n", gp_words[s->game_picture]);
 	if ((size_t)n >= len) return -1;
+	/* The theme's own roles and body font, once known, for a theme other than Hangar. */
 	if (!pp_theme_is_hangar(s->theme) && s->theme_roles_ok) {
 		n += snprintf(out + n, len - (size_t)n, "theme_roles=");
 		for (int i = 0; i < PP_ROLE_COUNT && (size_t)n < len; i++)
