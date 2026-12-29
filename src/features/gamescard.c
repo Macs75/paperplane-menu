@@ -51,6 +51,9 @@ extern char **environ;
 static const char *const g_folders[] = { "Roms", "Saves", "States", "Screenshots", "Bios" };
 #define N_FOLDERS 5
 #define ROMS 0
+#define SAVES 1
+#define STATES 2
+#define SCREENSHOTS 3
 #define BIOS 4 /* only when the card's has a BIOS file */
 
 /* A device node as it was: one made for a card put in later differs, whatever its number. */
@@ -66,7 +69,7 @@ struct choice {
 
 static struct {
 	int in_use;
-	char roms[256], bios[270]; /* what lies over GAMES's Roms ("": the card itself) and Bios, below the card */
+	char below[N_FOLDERS][270]; /* each GAMES folder's name (or path for Bios) on the card; Roms "": the card itself */
 	int folders;        /* the g_folders mounted, a bit each */
 	int layers;         /* times the card is mounted over them (pp_gc_rejoin) */
 	int parked, again, read_only;
@@ -123,7 +126,7 @@ static void tell(int in_use)
 	char path[300];
 	snprintf(path, sizeof path, "%s/" KEY_FILE, pp_env("PAPERPLANE_RUN", "/run/paperplane"));
 	g.in_use = in_use;
-	atomic_store(&pp_roms_is_top, in_use && !g.roms[0]);
+	atomic_store(&pp_roms_is_top, in_use && !g.below[ROMS][0]);
 	atomic_store(&g_key, in_use ? PP_GC_KEY(g.vol.serial) : 0);
 	atomic_store(&g_in_use, in_use);
 	FILE *f = in_use ? fopen(path, "we") : NULL;
@@ -390,13 +393,32 @@ void pp_gc_volume_read(const unsigned char s[512], struct pp_gc_volume *v)
 	v->info = fat32 ? le16(s + 48) * sector : 0;
 }
 
+void pp_gc_ext4_read(const unsigned char s[1024], struct pp_gc_volume *v)
+{
+	memset(v, 0, sizeof *v);
+	if (le16(s + 56) != 0xEF53) return;
+	const unsigned log = le32(s + 24);
+	if (log > 6) return; /* 1024 << 0..6: the ext4 block sizes */
+	const unsigned long long bs = 1024ULL << log;
+	const unsigned inc = le32(s + 96);
+	unsigned long long blocks = le32(s + 4);
+	if (inc & 0x80) blocks |= (unsigned long long)le32(s + 336) << 32; /* 64bit */
+	if (!blocks || blocks > ~0ULL / bs) return;
+	const unsigned state = le16(s + 58);
+	v->fs = GC_FS_EXT4;
+	v->serial = le32(s + 104);
+	v->bytes = blocks * bs;
+	v->dirty = !(state & 1) || (state & 6) || (inc & 4);
+	v->info = 0;
+}
+
 /* 0, or -errno. size: the device's, or NULL. */
-static int read_at(const char *dev, unsigned at, unsigned char s[512], unsigned long long *size)
+static int read_at(const char *dev, unsigned at, unsigned char *s, size_t n, unsigned long long *size)
 {
 	int fd = open(dev, O_RDONLY | O_CLOEXEC);
 	if (fd < 0) return -errno;
-	ssize_t n = pread(fd, s, 512, (off_t)at);
-	int e = n == 512 ? 0 : n < 0 ? -errno : -EIO;
+	ssize_t got = pread(fd, s, n, (off_t)at);
+	int e = got == (ssize_t)n ? 0 : got < 0 ? -errno : -EIO;
 	if (size) *size = (unsigned long long)lseek(fd, 0, SEEK_END);
 	close(fd);
 	return e;
@@ -404,10 +426,14 @@ static int read_at(const char *dev, unsigned at, unsigned char s[512], unsigned 
 
 static int volume_of(const char *dev, struct pp_gc_volume *v, unsigned long long *size)
 {
-	unsigned char s[512];
+	unsigned char s[512], sb[1024];
 	memset(v, 0, sizeof *v);
-	int e = read_at(dev, 0, s, size);
-	if (!e) pp_gc_volume_read(s, v);
+	int e = read_at(dev, 0, s, sizeof s, size);
+	if (!e) {
+		pp_gc_volume_read(s, v);
+		if (v->fs == GC_FS_OTHER && read_at(dev, 1024, sb, sizeof sb, NULL) == 0)
+			pp_gc_ext4_read(sb, v);
+	}
 	return e;
 }
 
@@ -432,7 +458,7 @@ static int card_mount(const char *dev, const struct pp_gc_volume *v, int ro)
 	if (!ro && getenv("PP_FAKE_GAMESCARD_RO")) { errno = EROFS; return -1; }
 	return access(g_fake_dir, F_OK);
 }
-static int card_writable(const struct pp_gc_volume *v) { return card_mount(NULL, v, 0); }
+static int card_writable(const char *dev, const struct pp_gc_volume *v) { (void)dev; return card_mount(NULL, v, 0); }
 static int card_unmount(int lazy)
 {
 	const char *busy = getenv("PP_FAKE_GAMESCARD_BUSY"); /* a file that is there while something has the card open */
@@ -483,8 +509,15 @@ static unsigned long long card_space(const char *dev)
 
 static const char *card_dir(void) { return pp_gc_dir(); }
 
-/* As GAMES's options (platform_linux.c pp_mount_games); exFAT folds case by the card's own table. */
-static const char *mount_options(enum pp_gc_fs fs) { return fs == GC_FS_EXFAT ? "iocharset=utf8" : "utf8,iocharset=ascii"; }
+/* As GAMES's options (platform_linux.c pp_mount_games); exFAT folds case by the card's own table. ext4 is
+ * case-sensitive and has no FAT charset options; a read-only probe uses norecovery, or Linux replays the journal
+ * and writes to the card before it has been decided that the card is ours. */
+static const char *mount_options(enum pp_gc_fs fs, int ro)
+{
+	if (fs == GC_FS_EXFAT) return "iocharset=utf8";
+	if (fs == GC_FS_EXT4) return ro ? "norecovery" : "errors=remount-ro";
+	return "utf8,iocharset=ascii";
+}
 
 static void load_exfat(void)
 {
@@ -500,21 +533,26 @@ static void load_exfat(void)
 
 static int card_mount(const char *dev, const struct pp_gc_volume *v, int ro)
 {
-	const char *type = v->fs == GC_FS_EXFAT ? "exfat" : "vfat";
+	const char *type = v->fs == GC_FS_EXFAT ? "exfat" : v->fs == GC_FS_EXT4 ? "ext4" : "vfat";
 	const unsigned long flags = MOUNT_FLAGS | (ro ? MS_RDONLY : 0);
 	if (mkdir(pp_gc_dir(), 0755) != 0 && errno != EEXIST) return -1;
-	int r = mount(dev, pp_gc_dir(), type, flags, mount_options(v->fs));
+	int r = mount(dev, pp_gc_dir(), type, flags, mount_options(v->fs, ro));
 	if (r != 0 && errno == ENODEV && v->fs == GC_FS_EXFAT) {
 		load_exfat();
-		r = mount(dev, pp_gc_dir(), type, flags, mount_options(v->fs));
+		r = mount(dev, pp_gc_dir(), type, flags, mount_options(v->fs, ro));
 	}
 	return r;
 }
-static int card_writable(const struct pp_gc_volume *v)
-{
-	return mount(NULL, pp_gc_dir(), NULL, MS_REMOUNT | MOUNT_FLAGS, mount_options(v->fs));
-}
 static int card_unmount(int lazy) { return umount2(pp_gc_dir(), lazy ? MNT_DETACH : 0); }
+static int card_writable(const char *dev, const struct pp_gc_volume *v)
+{
+	/* An ext4 probe was mounted norecovery; only a fresh mount loads (and replays) its journal. */
+	if (v->fs == GC_FS_EXT4) {
+		if (card_unmount(0) != 0) return -1;
+		return card_mount(dev, v, 0);
+	}
+	return mount(NULL, pp_gc_dir(), NULL, MS_REMOUNT | MOUNT_FLAGS, mount_options(v->fs, 0));
+}
 /* No mount holds it, not even one unmounted lazily: a repair may write to it. */
 static int card_free(const char *dev)
 {
@@ -532,14 +570,15 @@ static int bind_over(const char *from, const char *to) { return mount(from, to, 
 static int unbind(const char *to, int lazy) { return umount2(to, lazy ? MNT_DETACH : 0); }
 static void uncover(const char *to) { while (umount2(to, MNT_DETACH) == 0) { } }
 
-/* The free space as a value to compare. exFAT's is counted at each mount. FAT32's is what its FSInfo sector says, read
- * from the device: statfs would read the whole FAT. */
+/* The free space as a value to compare. exFAT's and ext4's are counted at each mount. FAT32's is what its FSInfo
+ * sector says, read from the device: statfs would read the whole FAT. */
 static unsigned long long card_space(const char *dev)
 {
 	unsigned char s[512];
 	struct statfs f;
-	if (g.vol.fs == GC_FS_EXFAT) return statfs(pp_gc_dir(), &f) == 0 ? (unsigned long long)f.f_bfree : 0;
-	return g.vol.info && read_at(dev, g.vol.info, s, NULL) == 0 ? le32(s + 488) | (unsigned long long)le32(s + 492) << 32 : 0;
+	if (g.vol.fs != GC_FS_FAT) return statfs(pp_gc_dir(), &f) == 0 ? (unsigned long long)f.f_bfree : 0;
+	return g.vol.info && read_at(dev, g.vol.info, s, sizeof s, NULL) == 0
+		? le32(s + 488) | (unsigned long long)le32(s + 492) << 32 : 0;
 }
 #endif
 
@@ -588,15 +627,15 @@ enum kind {
 };
 struct content {
 	enum kind kind;
-	char roms[256], bios[256]; /* the folders' names as the card has them, or "" */
+	char below[N_FOLDERS][256]; /* the folders' names as the card has them, or "" */
 	unsigned there;            /* the systems with a folder in Roms, a bit each (for K_GAMES only with whole) */
 };
 
 /* What a computer, a phone or a file system check leaves on a card. */
 static int litter(const char *name)
 {
-	static const char *const names[] = { "System Volume Information", "$RECYCLE.BIN", "RECYCLER", "LOST.DIR", "FOUND.000", "desktop.ini",
-	                                     "Thumbs.db" };
+	static const char *const names[] = { "System Volume Information", "$RECYCLE.BIN", "RECYCLER", "LOST.DIR", "FOUND.000",
+	                                     "lost+found", "desktop.ini", "Thumbs.db" };
 	if (name[0] == '.') return 1;
 	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
 		if (!strcasecmp(name, names[i])) return 1;
@@ -635,21 +674,24 @@ static int content_of(const char *dir, int whole, struct content *c)
 		if (is_dir(d, e)) {
 			const struct pp_system *sys = pp_folder_system(e->d_name, strlen(e->d_name));
 			if (sys && !(sys->flags & PP_SYS_F_PORTS)) systems |= 1u << (sys - pp_systems);
-			for (int i = 0; i < N_FOLDERS; i++) own |= !strcasecmp(e->d_name, g_folders[i]);
-			if (!strcasecmp(e->d_name, g_folders[ROMS])) snprintf(c->roms, sizeof c->roms, "%s", e->d_name);
-			if (!strcasecmp(e->d_name, g_folders[BIOS])) snprintf(c->bios, sizeof c->bios, "%s", e->d_name);
+			for (int i = 0; i < N_FOLDERS; i++) {
+				if (!strcasecmp(e->d_name, g_folders[i])) {
+					own = 1;
+					snprintf(c->below[i], sizeof c->below[i], "%s", e->d_name);
+				}
+			}
 		}
 		boot |= boot_name(e->d_name);
 		ours |= own;
 		others |= !own;
 	}
 	closedir(d);
-	if (!c->roms[0] && __builtin_popcount(systems) >= TOP_SYSTEMS) {
+	if (!c->below[ROMS][0] && __builtin_popcount(systems) >= TOP_SYSTEMS) {
 		c->kind = K_TOP;
 		return 0;
 	}
-	if (c->roms[0]) {
-		snprintf(path, sizeof path, "%s/%s", dir, c->roms);
+	if (c->below[ROMS][0]) {
+		snprintf(path, sizeof path, "%s/%s", dir, c->below[ROMS]);
 		if (!(d = opendir(path))) return -1;
 		while ((whole || !c->there) && (e = readdir(d))) {
 			if (litter(e->d_name)) continue;
@@ -659,7 +701,7 @@ static int content_of(const char *dir, int whole, struct content *c)
 		}
 		closedir(d);
 	}
-	c->kind = c->there ? K_GAMES : boot ? K_BOOT : others || any || (ours && !c->roms[0]) ? K_OTHER : ours ? K_ROMS_EMPTY : K_EMPTY;
+	c->kind = c->there ? K_GAMES : boot ? K_BOOT : others || any || (ours && !c->below[ROMS][0]) ? K_OTHER : ours ? K_ROMS_EMPTY : K_EMPTY;
 	return 0;
 }
 
@@ -698,19 +740,22 @@ static int has_bios_file(const char *below)
 	return has_bios(path, 1, &left);
 }
 
-/* Which folders of the card's lie over GAMES's Roms and Bios. ROCKNIX keeps its BIOS files in roms/bios, muOS in
- * MUOS/bios. */
+/* Which folders of the card's lie over GAMES's folders, with the card's own names. ROCKNIX keeps its BIOS files in
+ * roms/bios, muOS in MUOS/bios. */
 static void places(const struct content *c)
 {
-	snprintf(g.roms, sizeof g.roms, "%s", c->kind == K_TOP ? "" : c->roms[0] ? c->roms : g_folders[ROMS]);
-	snprintf(g.bios, sizeof g.bios, "%s", c->bios);
-	if (g.bios[0] && has_bios_file(g.bios)) return;
-	if (g.roms[0]) {
-		snprintf(g.bios, sizeof g.bios, "%s/bios", g.roms);
-		if (has_bios_file(g.bios)) return;
+	for (int i = 0; i < N_FOLDERS; i++)
+		snprintf(g.below[i], sizeof g.below[i], "%s", c->below[i][0] ? c->below[i] : g_folders[i]);
+	snprintf(g.below[ROMS], sizeof g.below[ROMS], "%s",
+	         c->kind == K_TOP ? "" : c->below[ROMS][0] ? c->below[ROMS] : g_folders[ROMS]);
+	snprintf(g.below[BIOS], sizeof g.below[BIOS], "%s", c->below[BIOS]);
+	if (g.below[BIOS][0] && has_bios_file(g.below[BIOS])) return;
+	if (g.below[ROMS][0]) {
+		snprintf(g.below[BIOS], sizeof g.below[BIOS], "%s/bios", g.below[ROMS]);
+		if (has_bios_file(g.below[BIOS])) return;
 	}
-	snprintf(g.bios, sizeof g.bios, "MUOS/bios");
-	if (!has_bios_file(g.bios)) g.bios[0] = 0;
+	snprintf(g.below[BIOS], sizeof g.below[BIOS], "MUOS/bios");
+	if (!has_bios_file(g.below[BIOS])) g.below[BIOS][0] = 0;
 }
 
 static int make_folder(const char *below)
@@ -731,8 +776,9 @@ static int make_folder(const char *below)
 static int make_folders(const struct content *c)
 {
 	char below[300];
-	const char *roms = c->roms[0] ? c->roms : g_folders[ROMS];
-	if ((!c->roms[0] && make_folder(roms) != 0) || (!c->bios[0] && make_folder(g_folders[BIOS]) != 0)) return -1;
+	const char *roms = c->below[ROMS][0] ? c->below[ROMS] : g_folders[ROMS];
+	if ((!c->below[ROMS][0] && make_folder(roms) != 0) ||
+	    (!c->below[BIOS][0] && make_folder(g_folders[BIOS]) != 0)) return -1;
 	for (int i = 0; i < pp_system_count; i++) {
 		snprintf(below, sizeof below, "%s/%s", roms, pp_systems[i].folder);
 		if (!(c->there & 1u << i) && make_folder(below) != 0) return -1;
@@ -745,7 +791,7 @@ static int make_folders(const struct content *c)
 
 static void folder_paths(const char *root, int i, char from[700], char to[700])
 {
-	const char *below = i == ROMS ? g.roms : i == BIOS ? g.bios : g_folders[i];
+	const char *below = g.below[i];
 	snprintf(from, 700, "%s%s%s", card_dir(), below[0] ? "/" : "", below);
 	snprintf(to, 700, "%s/%s", root, g_folders[i]);
 }
@@ -768,7 +814,7 @@ static int bind_folders(const char *root)
 	int i, want = 0, bound = 0;
 	for (i = 0; i < N_FOLDERS; i++) {
 		folder_paths(root, i, from, to);
-		if (i == BIOS && !g.bios[0]) continue;
+		if (i == BIOS && !g.below[BIOS][0]) continue;
 		if ((mkdir(from, 0755) != 0 && errno != EEXIST) || (mkdir(to, 0755) != 0 && errno != EEXIST)) goto fail;
 		if (!(g.folders & 1 << i) && cover(to) != 0) goto fail;
 		g.folders |= 1 << i;
@@ -863,7 +909,7 @@ static const char *use(const char *root, const char *dev, int empty_roms_too, st
 		*looked = content_of(card_dir(), whole, c) == 0;
 		if (!*looked) why = "cannot_read";
 		else if (!for_games(c, empty_roms_too)) why = NO_ROMS;
-	} else if (!why && card_writable(&g.vol) != 0) {
+	} else if (!why && card_writable(dev, &g.vol) != 0) {
 		why = errno_word("cannot_mount");
 	}
 	if (!why && access(card_dir(), W_OK) != 0) why = "read_only";
@@ -893,7 +939,8 @@ static void report(const char *event, const char *result, const char *dev, unsig
 	char line[400], path[300];
 	const char *base = strrchr(dev, '/');
 	snprintf(line, sizeof line, "result=%s part=%s fs=%s dirty=%d size_mb=%llu waited_ms=%u ms=%llu", result,
-	         base ? base + 1 : dev, g.vol.fs == GC_FS_EXFAT ? "exfat" : g.vol.fs == GC_FS_FAT ? "fat" : "none",
+	         base ? base + 1 : dev,
+	         g.vol.fs == GC_FS_EXFAT ? "exfat" : g.vol.fs == GC_FS_FAT ? "fat" : g.vol.fs == GC_FS_EXT4 ? "ext4" : "none",
 	         g.vol.dirty, g.vol.bytes >> 20, waited, (unsigned long long)pp_now_ms() - t0);
 	pp_log_event(event, "%s", line);
 	snprintf(path, sizeof path, "%s/games_card", pp_env("PAPERPLANE_RUN", "/run/paperplane"));
@@ -909,7 +956,8 @@ struct part {
 	unsigned long long size;
 };
 
-/* The slot's FAT and exFAT partitions, or the card without any: how many, or -errno. largest: of all its partitions. */
+/* The slot's FAT, exFAT and ext4 partitions, or the card without any: how many, or -errno. largest: of all its
+ * partitions. */
 static int volumes(struct part p[MAX_PARTS], unsigned long long *largest)
 {
 	const char *slot = slot_dev();
@@ -1110,7 +1158,7 @@ int pp_gc_rejoin(const char *root)
 		for (i = 0; i < N_FOLDERS; i++) {
 			if (!(g.folders & 1 << i)) continue;
 			folder_paths(root, i, from, to);
-			if (i == BIOS && !has_bios_file(g.bios)) continue; /* it would hide GAMES's from then on */
+			if (i == BIOS && !has_bios_file(g.below[BIOS])) continue; /* it would hide GAMES's from then on */
 			if ((mkdir(from, 0755) != 0 && errno != EEXIST) || bind_over(from, to) != 0) break;
 		}
 		ok = i == N_FOLDERS;
@@ -1142,11 +1190,11 @@ int pp_gc_park(const char *root)
 	char dev[320];
 	pp_gc_sync(root);
 	find_volume(dev);
-	if (g.vol.fs == GC_FS_EXFAT) g.free = card_space(dev);
+	if (g.vol.fs != GC_FS_FAT) g.free = card_space(dev);
 	const int r = let_go(root, 0);
 	if (r == 0) {
 		g.parked = 1;
-		if (g.vol.fs != GC_FS_EXFAT) g.free = card_space(dev);
+		if (g.vol.fs == GC_FS_FAT) g.free = card_space(dev);
 	}
 	pp_log_event("games_card_park", "ok=%d ms=%llu%s%s", r == 0, (unsigned long long)pp_now_ms() - t0,
 	             r ? " errno=" : "", r ? strerror(errno) : "");
@@ -1166,6 +1214,6 @@ enum pp_gc_notice pp_gc_sync(const char *root)
 		return GC_N_READ_ONLY;
 	}
 	/* A remount takes exFAT's mark off, and would make a volume the kernel made read-only writable again. */
-	if (g.vol.fs == GC_FS_EXFAT && card_writable(&g.vol) != 0) pp_log("games card: remount: %s", strerror(errno));
+	if (g.vol.fs == GC_FS_EXFAT && card_writable(NULL, &g.vol) != 0) pp_log("games card: remount: %s", strerror(errno));
 	return GC_N_NONE;
 }
