@@ -36,7 +36,7 @@ enum art_state { ART_FREE, ART_PENDING, ART_READY, ART_NONE };
 struct art {
 	int state;
 	int id;
-	char path[PP_MEDIA_PATH];
+	char path[PP_MEDIA_ART];
 	struct pp_image img;
 	uint64_t used;
 };
@@ -53,7 +53,7 @@ static char g_rbuf[MEDIA_LINE_MAX * 4];
 static size_t g_rlen;
 static int g_stderr_lines;
 
-static int g_video_on = 1, g_audio_on;
+static int g_video_on = 1, g_audio_on, g_delay_ms = 800;
 static struct pp_media_want g_cur;
 static int g_have_cur;
 
@@ -345,11 +345,12 @@ static void stop_clip(void)
 	sound_hold(0);
 }
 
-void pp_media_configure(int video_on, int audio_on)
+void pp_media_configure(int video_on, int audio_on, int delay_ms)
 {
-	if (video_on == g_video_on && audio_on == g_audio_on) return;
+	if (video_on == g_video_on && audio_on == g_audio_on && delay_ms == g_delay_ms) return;
 	g_video_on = video_on;
 	g_audio_on = audio_on;
+	g_delay_ms = delay_ms;
 	stop_clip();
 	g_have_cur = 0; /* armed again, with the new settings, at the next want */
 }
@@ -401,7 +402,7 @@ void pp_media_want(const struct pp_media_want *w, uint64_t now)
 	}
 	if (w->video[0] && g_video_on && strcmp(w->video, g_bad_video) && !g_disabled) {
 		g_vstate = V_ARMED;
-		g_dwell_at = now + PP_MEDIA_DWELL_MS;
+		g_dwell_at = now + (uint64_t)g_delay_ms;
 #ifdef PP_HOST
 		/* The time the dwell counts from, not the line's own stamp: that one comes later on a busy host. */
 		pp_log_event("video_armed", "index=%d at=%llu due=%llu", w->index, (unsigned long long)now,
@@ -466,6 +467,15 @@ static int valid_slot(int s, int w, int h, int maxw, int maxh)
 	return s >= 0 && s < MEDIA_SLOTS && w > 0 && h > 0 && w <= maxw && h <= maxh;
 }
 
+/* A picture's path for the log: a mix's three with a "|" before each. */
+static const char *log_path(const char *path)
+{
+	static char out[PP_MEDIA_ART];
+	snprintf(out, sizeof out, "%s", path);
+	for (char *p = out; *p; p++) if (*p == MEDIA_MIX) *p = '|';
+	return out;
+}
+
 static int on_line(char *line)
 {
 	int id, slot, w, h, alpha, n;
@@ -488,7 +498,7 @@ static int on_line(char *line)
 			if (!strcmp(why, "dropped") || !strcmp(why, "queue_full")) { a->state = ART_FREE; return 0; }
 			a->state = ART_NONE;
 			g_stats.none++;
-			pp_log_event("art_none", "why=%s path=%s", why, a->path);
+			pp_log_event("art_none", "why=%s path=%s", why, log_path(a->path));
 			return g_have_cur && !strcmp(a->path, g_cur.art) ? PP_MEDIA_REDRAW : 0;
 		}
 		slot = atoi(word);
@@ -512,7 +522,7 @@ static int on_line(char *line)
 		if (ms > g_stats.max_ms) g_stats.max_ms = ms;
 		if (!g_stats.first_done) {
 			g_stats.first_done = 1;
-			pp_log_event("art_first", "decode_ms=%u size=%dx%d path=%s", ms, w, h, a->path);
+			pp_log_event("art_first", "decode_ms=%u size=%dx%d path=%s", ms, w, h, log_path(a->path));
 		}
 		if (g_stats.shown + g_stats.none >= STATS_EVERY) log_stats("count");
 		return g_have_cur && !strcmp(a->path, g_cur.art) ? PP_MEDIA_REDRAW : 0;

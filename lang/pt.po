@@ -175,6 +175,43 @@ msgid "Play preview audio"
 msgstr "Tocar áudio da prévia"
 
 #: src/core/settings.c
+msgid "Preview video delay"
+msgstr "Espera da prévia"
+
+#: src/core/settings.c
+msgid "Game picture"
+msgstr "Imagem do jogo"
+
+#: src/core/settings.c
+#, c-format
+msgid "%d.%d s"
+msgstr "%d.%d s"
+
+#: src/core/settings.c
+msgid "3D box"
+msgstr "Caixa 3D"
+
+#: src/core/settings.c
+msgid "Title screen"
+msgstr "Tela de título"
+
+#: src/core/settings.c
+msgid "Logo"
+msgstr "Logo"
+
+#: src/core/settings.c
+msgid "Mix, screenshot"
+msgstr "Mistura, captura"
+
+#: src/core/settings.c
+msgid "Mix, title screen"
+msgstr "Mistura, título"
+
+#: src/core/settings.c
+msgid "Screenshot and logo"
+msgstr "Captura e logo"
+
+#: src/core/settings.c
 msgid "Show menu controls"
 msgstr "Mostrar controles"
 
@@ -2341,8 +2378,8 @@ msgid "Box art"
 msgstr "Capa"
 
 #: src/features/scraper_screen.c
-msgid "Label"
-msgstr "Etiqueta"
+msgid "Cartridge label"
+msgstr "Etiqueta do cartucho"
 
 #: src/features/scraper_screen.c
 msgid "Video"

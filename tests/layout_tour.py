@@ -1942,9 +1942,9 @@ def _settings_values(c):
             s += one.format(row)
     # Appearance: Theme, Background, Accent colour, Font. Left twice on Theme reaches Cart: its look once its values are
     # read, and its artwork message (Right closes it and goes on).
-    s += "press R1\n" + one.format("theme").replace("snap theme-left", "waittheme\nsnap theme-left") + "press DOWN\n" + one.format("font")
-    s += "press DOWN\n"  # past Text size: Show preview video
-    for kind in ("game_video", "game_video_audio"):
+    s += "press R1\n" + one.format("theme").replace("snap theme-left", "waittheme\nsnap theme-left") + "press DOWN\n" * 2 + one.format("font")
+    s += "press DOWN\n"  # past Text size: Game picture
+    for kind in ("game_picture", "game_video", "game_video_audio", "video_delay"):
         s += one.format(kind)
     return s + "quit\n"
 
@@ -1982,7 +1982,7 @@ def _settings_locked(c):
 
 # The settings A opens as a list of their choices (src/core/settings.h pp_setting_choices), as tourlib Card.tabs names them.
 LISTS = {"screensaver", "screen_off", "sleep_after", "auto_off", "power_button", "focus", "clock", "time_zone", "language",
-         "background", "accent", "font", "text_size"}
+         "background", "accent", "font", "text_size", "game_picture", "video_delay"}
 
 
 @scene("settings-lists")
@@ -2483,7 +2483,7 @@ def _scraper(c):
     c.connected()
     c.scraper(last=SCR_LAST)
     return (OPEN + c.settings_row("scraper") + "snap row\npress A\nwaitlog scraper_screen open\nsnap account\n" +
-            "press DOWN\n" * 5 + "snap video\n" + "press DOWN\n" * 4 + "press RIGHT\nsnap region\npress DOWN\nsnap start\nquit\n")
+            "press DOWN\n" * 8 + "snap video\n" + "press DOWN\n" * 4 + "press RIGHT\nsnap region\npress DOWN\nsnap start\nquit\n")
 
 
 @scene("scraper-signed-out")
@@ -2512,7 +2512,7 @@ def _scraper_region(c):
     few_systems(c)
     c.connected()
     c.scraper()
-    return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\n" + "press DOWN\n" * 9 + "press A\nsnap regions\n"
+    return (OPEN + c.settings_row("scraper") + "press A\nwaitlog scraper_screen open\n" + "press DOWN\n" * 12 + "press A\nsnap regions\n"
             "press DOWN\npress DOWN\npress DOWN\npress A\nsnap japan\nquit\n")
 
 

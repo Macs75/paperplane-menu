@@ -22,6 +22,8 @@ static const int g_screen_steps[] = { 30, 60, 120, 300, 0 };
 static const int g_sleep_steps[] = { 0, 60, 300, 900 };
 static const int g_sleep_poweroff_steps[] = { 0, 300, 600, 900, 1800, 3600, 7200, 14400, 28800 };
 static const int g_screensaver_steps[] = { 0, 60, 120, 300, 600 };
+static const int g_video_delay_steps[] = { 500, 800, 1000, 2000, 3000, 5000, 10000 }; /* ms */
+#define PP_VIDEO_DELAY_DEFAULT 800
 #define NSTEPS(a) ((int)(sizeof a / sizeof a[0]))
 
 /* Defaults: brightness 7 of 10, the screensaver after 2 min, the screen off 5 min after its start, sleep 1 min after
@@ -41,6 +43,8 @@ void pp_settings_defaults(struct pp_settings *s)
 	/* Clips on, with their sound. */
 	s->game_video = 1;
 	s->game_video_audio = 1;
+	s->video_delay_ms = PP_VIDEO_DELAY_DEFAULT;
+	s->game_picture = GP_BOXART;
 	/* "Hangar - List" with Background, Accent colour and Font at Theme: Charcoal, Green and Ubuntu, the menu's first
 	 * look. Ubuntu's glyph file is read at start; missing or refused: Classic (cellfont.h). */
 	snprintf(s->theme, sizeof s->theme, "%s", PP_THEME_HANGAR_LIST);
@@ -206,6 +210,11 @@ static int parse_line(struct pp_settings *s, char *line)
 	} else if (!strcmp(k, "game_video_audio")) {
 		int b = on_off(v);
 		if (b >= 0) s->game_video_audio = b;
+	} else if (!strcmp(k, "video_delay_ms")) {
+		if (parse_int(v, &n) && n >= 500 && n <= 10000) s->video_delay_ms = (int)n;
+	} else if (!strcmp(k, "game_picture")) {
+		for (int i = 0; i < GP_COUNT; i++)
+			if (is_word(v, gp_words[i])) s->game_picture = i;
 	} else if (!strcmp(k, "theme")) {
 		char id[PP_THEME_ID_MAX + 2];
 		size_t len = strlen(v);
@@ -336,6 +345,10 @@ int pp_settings_format(const struct pp_settings *s, char *out, size_t len)
 		s->update_channel == PP_UPDATE_BETA ? "beta" : "stable", s->focus[0] ? s->focus : "off", s->menu_controls ? "on" : "off",
 		s->tap_to_power ? "on" : "off");
 	if (n < 0 || (size_t)n >= len) return -1;
+	if (s->video_delay_ms != PP_VIDEO_DELAY_DEFAULT) n += snprintf(out + n, len - (size_t)n, "video_delay_ms=%d\n", s->video_delay_ms);
+	if (s->game_picture > GP_BOXART && s->game_picture < GP_COUNT && (size_t)n < len)
+		n += snprintf(out + n, len - (size_t)n, "game_picture=%s\n", gp_words[s->game_picture]);
+	if ((size_t)n >= len) return -1;
 	/* The theme's own roles and body font, once known, for a theme other than Hangar. */
 	if (!pp_theme_is_hangar(s->theme) && s->theme_roles_ok) {
 		n += snprintf(out + n, len - (size_t)n, "theme_roles=");
@@ -371,6 +384,7 @@ const char *pp_setting_label(enum pp_setting_id id)
 		N_("Single system mode"),
 		N_("Show menu controls"),
 		N_("Tap to power"),
+		N_("Preview video delay"), N_("Game picture"),
 	};
 	return id < SET_COUNT ? pp_tr(labels[id]) : "";
 }
@@ -484,7 +498,7 @@ int pp_setting_locked(const struct pp_settings *s, enum pp_setting_id id)
 	switch (id) {
 	case SET_SLEEP_AFTER: return s->screen_off_s == 0;
 	case SET_SCREENSAVER_SOUND: return s->screensaver_s == 0;
-	case SET_GAME_VIDEO_AUDIO: return !s->game_video;
+	case SET_GAME_VIDEO_AUDIO: case SET_VIDEO_DELAY: return !s->game_video;
 	default: return 0;
 	}
 }
@@ -531,6 +545,16 @@ void pp_setting_value(const struct pp_settings *s, enum pp_setting_id id, char *
 	case SET_UPDATE_CHANNEL: snprintf(out, len, "%s", s->update_channel == PP_UPDATE_BETA ? T("Beta") : T("Stable")); break;
 	case SET_GAME_VIDEO: snprintf(out, len, "%s", s->game_video ? T("On") : T("Off")); break;
 	case SET_GAME_VIDEO_AUDIO: snprintf(out, len, "%s", s->game_video_audio ? T("On") : T("Off")); break;
+	case SET_VIDEO_DELAY:
+		if (s->video_delay_ms % 1000) snprintf(out, len, T("%d.%d s"), s->video_delay_ms / 1000, s->video_delay_ms % 1000 / 100);
+		else snprintf(out, len, T("%d s"), s->video_delay_ms / 1000);
+		break;
+	case SET_GAME_PICTURE: {
+		static const char *const names[GP_COUNT] = { N_("Box art"), N_("3D box"), N_("Screenshot"), N_("Title screen"), N_("Logo"),
+			N_("Mix, screenshot"), N_("Mix, title screen"), N_("Screenshot and logo") };
+		snprintf(out, len, "%s", pp_tr(names[s->game_picture >= 0 && s->game_picture < GP_COUNT ? s->game_picture : GP_BOXART]));
+		break;
+	}
 	case SET_MENU_CONTROLS: snprintf(out, len, "%s", s->menu_controls ? T("On") : T("Off")); break;
 	case SET_TAP_TO_POWER: snprintf(out, len, "%s", s->tap_to_power ? T("On") : T("Off")); break;
 	case SET_THEME: snprintf(out, len, "%s", pp_theme_name(pp_theme_shown(s))); break;
@@ -599,6 +623,7 @@ static const int *delay_steps(struct pp_settings *s, enum pp_setting_id id, int 
 	case SET_SLEEP_AFTER: *v = &s->sleep_after_s; *n = NSTEPS(g_sleep_steps); return g_sleep_steps;
 	case SET_SLEEP_POWEROFF: *v = &s->sleep_poweroff_s; *n = NSTEPS(g_sleep_poweroff_steps); return g_sleep_poweroff_steps;
 	case SET_SCREENSAVER: *v = &s->screensaver_s; *n = NSTEPS(g_screensaver_steps); return g_screensaver_steps;
+	case SET_VIDEO_DELAY: *v = &s->video_delay_ms; *n = NSTEPS(g_video_delay_steps); return g_video_delay_steps;
 	default: return NULL;
 	}
 }
@@ -614,6 +639,7 @@ static int *word_of(struct pp_settings *s, enum pp_setting_id id, int *n, int *f
 	case SET_UPDATE_CHANNEL: return &s->update_channel;
 	case SET_TEXT_SIZE: return &s->text_size;
 	case SET_CLOCK: *n = 3; return &s->clock;
+	case SET_GAME_PICTURE: *n = GP_COUNT; return &s->game_picture;
 	case SET_LANGUAGE: *n = PP_LANG_COUNT; return &s->language;
 	case SET_TIME_ZONE: *n = pp_zone_count; return &s->time_zone; /* west to east */
 	default: *first = PP_SET_THEME; /* Theme, then the others */

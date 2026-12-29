@@ -142,6 +142,9 @@ void test_scrape_game(void)
 		"\"medias\":[{\"type\":\"box-2D\",\"region\":\"jp\",\"url\":\"https://x.screenscraper.fr/a?1\"},"
 		"{\"type\":\"box-2D\",\"region\":\"eu\",\"url\":\"https://x.screenscraper.fr/a?2\"},"
 		"{\"type\":\"sstitle\",\"region\":\"wor\",\"url\":\"https://x.screenscraper.fr/a?3\"},"
+		"{\"type\":\"box-3D\",\"region\":\"us\",\"url\":\"https://x.screenscraper.fr/a?6\"},"
+		"{\"type\":\"wheel\",\"region\":\"eu\",\"url\":\"https://x.screenscraper.fr/a?7\"},"
+		"{\"type\":\"wheel-hd\",\"region\":\"us\",\"url\":\"https://x.screenscraper.fr/a?8\"},"
 		"{\"type\":\"video\",\"url\":\"https://x.screenscraper.fr/v?4\",\"size\":\"999\"},"
 		"{\"type\":\"video-normalized\",\"url\":\"https://x.screenscraper.fr/v?5\"}]}}}";
 	static struct ssj_tok tok[1024];
@@ -162,6 +165,9 @@ void test_scrape_game(void)
 	CHECK_STR(gm.media[SK_BOX].region, "eu");
 	CHECK_STR(gm.media[SK_BOX].url, "https://x.screenscraper.fr/a?2");
 	CHECK_STR(gm.media[SK_SHOT].type, "sstitle"); /* no ss: the title screen */
+	CHECK_STR(gm.media[SK_BOX3D].url, "https://x.screenscraper.fr/a?6");
+	CHECK_STR(gm.media[SK_TITLE].url, "https://x.screenscraper.fr/a?3");
+	CHECK_STR(gm.media[SK_LOGO].type, "wheel"); /* before wheel-hd */
 	CHECK(!gm.media[SK_LABEL].found);
 	CHECK_STR(gm.media[SK_VIDEO].type, "video-normalized");
 	/* zh: English, never French */
@@ -439,7 +445,7 @@ void test_scraper_files(void)
 	CHECK(s.tick[SCR_T_BOX] && !s.tick[SCR_T_SHOT] && s.tick[SCR_T_LABEL] && !s.tick[SCR_T_VIDEO] && s.tick[SCR_T_RATING] &&
 	      s.tick[SCR_T_SYNOPSIS] && !s.overwrite && s.region == SCR_R_AUTO && s.all);
 	CHECK(pp_scr_settings_format(&s, text, sizeof text) > 0);
-	CHECK_STR(text, "boxart=on\nscreenshot=off\nlabel=on\nvideo=off\nrating=on\nsynopsis=on\noverwrite=off\nregion=auto\nsystems=all\n");
+	CHECK_STR(text, "boxart=on\nbox3d=off\nscreenshot=off\ntitle=off\nlogo=off\nlabel=on\nvideo=off\nrating=on\nsynopsis=on\noverwrite=off\nregion=auto\nsystems=all\n");
 	pp_scr_settings_parse("video=on\nboxart=off\noverwrite=on\nregion=jp\nsystems=GBA,MD;x\n", &s);
 	CHECK(s.tick[SCR_T_VIDEO] && !s.tick[SCR_T_BOX] && s.overwrite && s.region == SCR_R_JP && !s.all);
 	CHECK_STR(s.systems, "GBA,MDx"); /* folder letters only */

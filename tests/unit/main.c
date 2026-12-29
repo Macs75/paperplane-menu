@@ -26,6 +26,7 @@ int main(void)
 	test_settings_menu_controls();
 	test_settings_tap_to_power();
 	test_settings_choices();
+	test_settings_picture();
 	test_settings_focus();
 	test_settings_diag_logs();
 	test_settings_update_channel();

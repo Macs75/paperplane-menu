@@ -8,6 +8,10 @@
  * Menu to helper, one line each:
  *   A <id> <w> <h> <urgent>\t<path>   a picture, scaled to fit w x h (aspect kept). urgent 1
  *                                     goes first in the queue, 0 last
+ *                                     path: or a mix (gamepic.h), MEDIA_MIX before each of three paths, "" for one
+ *                                     that is not in this mix: the background, the box over its lower left, the logo
+ *                                     over its top. MEDIA_MISSING, or one that cannot be decoded: its place is left
+ *                                     empty; none can: no picture
  *   X                                 forget every picture not started yet
  *   V <gen> <w> <h> <audio> <once> <volume>\t<path>
  *                                     play a clip scaled to fit w x h, with its sound (audio 1) at volume percent of
@@ -48,6 +52,8 @@
 #define PP_MEDIA_PROTO_H
 
 #define MEDIA_SLOTS 3
+#define MEDIA_MIX '\x1f' /* in a file's name on no card: FAT and exFAT refuse it */
+#define MEDIA_MISSING "/"
 /* The largest picture: the art area of the game list (ui.c), 4 bytes a pixel. */
 #define MEDIA_MAX_W 300
 #define MEDIA_MAX_H 416

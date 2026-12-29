@@ -937,7 +937,9 @@ static void apply_setting(enum pp_setting_id id)
 		pp_idle_configure(&g_idle, g_set.screen_off_s, g_set.sleep_after_s, g_set.screensaver_s);
 		break;
 	case SET_CLOCK: case SET_TIME_ZONE: update_clock(); break;
-	case SET_GAME_VIDEO: case SET_GAME_VIDEO_AUDIO: pp_media_configure(g_set.game_video, g_set.game_video_audio); break;
+	case SET_GAME_VIDEO: case SET_GAME_VIDEO_AUDIO: case SET_VIDEO_DELAY:
+		pp_media_configure(g_set.game_video, g_set.game_video_audio, g_set.video_delay_ms);
+		break;
 	case SET_TEXT_SIZE: text_size(g_set.text_size); break;
 	case SET_FONT: case SET_THEME: /* the next frame, drawn whole, in the font (a new theme: Font is at Theme) */
 		pp_fonts_select(pp_ui_body_font());
@@ -5984,7 +5986,7 @@ int main(void)
 			text_size(g_set.text_size);
 			pp_ui_settings_loaded();
 			pp_idle_configure(&g_idle, g_set.screen_off_s, g_set.sleep_after_s, g_set.screensaver_s);
-			pp_media_configure(g_set.game_video, g_set.game_video_audio);
+			pp_media_configure(g_set.game_video, g_set.game_video_audio, g_set.video_delay_ms);
 			pp_uisound_configure(g_set.button_sounds, volume_now());
 			update_clock();
 			quick_next_run(); /* a game chosen in the resumed one */

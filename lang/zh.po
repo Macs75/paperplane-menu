@@ -175,6 +175,43 @@ msgid "Play preview audio"
 msgstr "播放预览声音"
 
 #: src/core/settings.c
+msgid "Preview video delay"
+msgstr "预览视频延迟"
+
+#: src/core/settings.c
+msgid "Game picture"
+msgstr "游戏图片"
+
+#: src/core/settings.c
+#, c-format
+msgid "%d.%d s"
+msgstr "%d.%d秒"
+
+#: src/core/settings.c
+msgid "3D box"
+msgstr "3D 盒子"
+
+#: src/core/settings.c
+msgid "Title screen"
+msgstr "标题画面"
+
+#: src/core/settings.c
+msgid "Logo"
+msgstr "标志"
+
+#: src/core/settings.c
+msgid "Mix, screenshot"
+msgstr "组合，截图"
+
+#: src/core/settings.c
+msgid "Mix, title screen"
+msgstr "组合，标题画面"
+
+#: src/core/settings.c
+msgid "Screenshot and logo"
+msgstr "截图和标志"
+
+#: src/core/settings.c
 msgid "Show menu controls"
 msgstr "显示按键提示"
 
@@ -2318,8 +2355,8 @@ msgid "Box art"
 msgstr "封面"
 
 #: src/features/scraper_screen.c
-msgid "Label"
-msgstr "标签"
+msgid "Cartridge label"
+msgstr "卡带标签"
 
 #: src/features/scraper_screen.c
 msgid "Video"

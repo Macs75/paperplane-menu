@@ -27,12 +27,12 @@ void pp_scr_check(void);
 
 /* ---- the choices: GAMES PaperPlane/scraper/settings.txt ---- */
 
-enum pp_scr_tick { SCR_T_BOX, SCR_T_SHOT, SCR_T_LABEL, SCR_T_VIDEO, SCR_T_RATING, SCR_T_SYNOPSIS, SCR_T_COUNT };
+enum pp_scr_tick { SCR_T_BOX, SCR_T_BOX3D, SCR_T_SHOT, SCR_T_TITLE, SCR_T_LOGO, SCR_T_LABEL, SCR_T_VIDEO, SCR_T_RATING, SCR_T_SYNOPSIS, SCR_T_COUNT };
 enum pp_scr_region { SCR_R_AUTO, SCR_R_US, SCR_R_EU, SCR_R_JP, SCR_R_WOR, SCR_R_COUNT };
 #define PP_SCR_SYSTEMS_MAX 400
 
 struct pp_scr_settings {
-	int tick[SCR_T_COUNT]; /* default: box art, label, rating and synopsis on; screenshot and video off */
+	int tick[SCR_T_COUNT]; /* default: box art, label, rating and synopsis on; the others off */
 	int overwrite;         /* default off */
 	int region;            /* enum pp_scr_region, default Auto */
 	int all;               /* every system with games (the default), else those in systems */

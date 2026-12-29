@@ -555,7 +555,7 @@ class Card:
                    "game_switcher", "focus"] + (["card"] if self.card_on else []) + ["diag_logs"] + \
                   (["update_channel"] if self.update_on and self.wifi_on and self.curl_found() else []) + \
                   (["update"] if self.update_on else []) + ["about"]
-        t = [("general", general), ("appearance", ["theme", "background", "accent", "font", "text_size", "game_video", "game_video_audio", "menu_controls"])]
+        t = [("general", general), ("appearance", ["theme", "background", "accent", "font", "text_size", "game_picture", "game_video", "game_video_audio", "video_delay", "menu_controls"])]
         if self.wifi_on:
             t.append(("network", ["wifi"] + (["bt"] if self.bt_on else []) + (["ssh"] if self.ssh_on else []) + (["tailscale", "syncthing"] if self.net_on else [])))
         t.append(("hotkeys", HOTKEY_ROWS))

@@ -4,15 +4,16 @@
  *
  * Texts: the name and release date by the region order (ss_ident.h ss_region_order), then the first listed; the
  * synopsis and genre in the menu's language, else English, else none. The rating is "note" (out of 20) as 0-1 with two
- * decimals. Media: per kind, its types in order (box art box-2D; screenshot ss, then sstitle; label support-texture;
- * video video-normalized, then video), each by the region order, then any region. */
+ * decimals. Media: per kind, its types in order (box art box-2D; 3D box box-3D; screenshot ss, then sstitle; title screen
+ * sstitle; logo wheel, then wheel-hd; label support-texture; video video-normalized, then video), each by the region
+ * order, then any region. */
 #ifndef PP_SS_GAME_H
 #define PP_SS_GAME_H
 
 #include "ss_json.h"
 #include "ss_ident.h"
 
-enum ss_kind { SK_BOX, SK_SHOT, SK_LABEL, SK_VIDEO, SK_MEDIA_COUNT };
+enum ss_kind { SK_BOX, SK_BOX3D, SK_SHOT, SK_TITLE, SK_LOGO, SK_LABEL, SK_VIDEO, SK_MEDIA_COUNT };
 
 struct ss_media {
 	int found;

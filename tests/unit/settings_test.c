@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Unit tests: settings. */
+#include "gamepic.h"
+#include "listing.h"
 #include "idle.h"
 #include "lang.h"
 #include "cellfont.h"
@@ -945,7 +947,7 @@ void test_settings_choices(void)
 	for (int k = 0; k < SET_COUNT; k++) {
 		const enum pp_setting_id id = (enum pp_setting_id)k;
 		const int n = pp_setting_choices(&s, id);
-		const int ends = id == SET_TIME_ZONE || id == SET_SCREEN_OFF || id == SET_SLEEP_AFTER || id == SET_SLEEP_POWEROFF || id == SET_SCREENSAVER;
+		const int ends = id == SET_TIME_ZONE || id == SET_SCREEN_OFF || id == SET_SLEEP_AFTER || id == SET_SLEEP_POWEROFF || id == SET_SCREENSAVER || id == SET_VIDEO_DELAY;
 		if (!n) continue;
 		lists++;
 		CHECK(n >= 2);
@@ -1017,4 +1019,57 @@ void test_settings_game_list(void)
 	CHECK_EQ(s.theme_flip, 0);
 	/* With a theme whose own is Shelf, a step goes to Flip. */
 	CHECK(pp_setting_step(&s, SET_GAME_LIST, 1)); CHECK_EQ(s.game_list, PP_GAME_LIST_FLIP);
+}
+
+/* Preview video delay and Game picture: the values, the file (written only when not the default) and which of a
+ * game's pictures are shown (gamepic.h). */
+void test_settings_picture(void)
+{
+	struct pp_settings s, t;
+	char v[96], buf[2048], out[256];
+	pp_settings_defaults(&s);
+	CHECK_EQ(s.video_delay_ms, 800); CHECK_EQ(s.game_picture, GP_BOXART);
+	CHECK(pp_settings_format(&s, buf, sizeof buf) > 0);
+	CHECK(!strstr(buf, "video_delay_ms") && !strstr(buf, "game_picture"));
+	pp_setting_value(&s, SET_VIDEO_DELAY, v, sizeof v); CHECK_STR(v, "0.8 s");
+	pp_setting_value(&s, SET_GAME_PICTURE, v, sizeof v); CHECK_STR(v, "Box art");
+	CHECK(pp_setting_step(&s, SET_VIDEO_DELAY, 1)); CHECK_EQ(s.video_delay_ms, 1000);
+	CHECK(pp_setting_step(&s, SET_VIDEO_DELAY, 1));
+	pp_setting_value(&s, SET_VIDEO_DELAY, v, sizeof v); CHECK_STR(v, "2 s");
+	CHECK(pp_setting_step(&s, SET_GAME_PICTURE, -1)); CHECK_EQ(s.game_picture, GP_MIX_SHOT_LOGO);
+	pp_setting_value(&s, SET_GAME_PICTURE, v, sizeof v); CHECK_STR(v, "Screenshot and logo");
+	CHECK(pp_setting_step(&s, SET_GAME_PICTURE, -1)); CHECK_EQ(s.game_picture, GP_MIX_TITLE);
+	int n = pp_settings_format(&s, buf, sizeof buf);
+	CHECK(strstr(buf, "\nvideo_delay_ms=2000\ngame_picture=mix-title\n") != NULL);
+	pp_settings_defaults(&t);
+	pp_settings_parse(&t, buf, (size_t)n);
+	CHECK(!memcmp(&s, &t, sizeof s));
+	parse(&t, "video_delay_ms=499\nvideo_delay_ms=10001\nvideo_delay_ms=2s\ngame_picture=mix\ngame_picture=\n");
+	CHECK_EQ(t.video_delay_ms, 2000); CHECK_EQ(t.game_picture, GP_MIX_TITLE);
+	for (int i = 0; i < n; i++) CHECK_EQ(pp_settings_format(&s, buf, (size_t)i), -1); /* never past a short buffer */
+	s.game_video = 0;
+	CHECK(pp_setting_locked(&s, SET_VIDEO_DELAY) && !pp_setting_step(&s, SET_VIDEO_DELAY, 1));
+	CHECK(!pp_setting_locked(&s, SET_GAME_PICTURE));
+
+	static const char *const all[GP_KINDS] = { "art", "3d", "shot", "title", "logo" }, *const none[GP_KINDS] = { "", "", "", "", "" };
+	static const char *const want[GP_COUNT] = { "art", "3d", "shot", "title", "logo", "\x1f" "shot\x1f" "3d\x1f" "logo", "\x1f" "title\x1f" "3d\x1f",
+		"\x1f" "shot\x1f\x1f" "logo" };
+	for (int i = 0; i < GP_COUNT; i++) {
+		gp_choose(i, all, out, sizeof out); CHECK_STR(out, want[i]);
+		gp_choose(i, none, out, sizeof out); CHECK_STR(out, "");
+		if (i >= GP_KINDS) continue;
+		/* nothing stands in for a missing picture */
+		const char *others[GP_KINDS];
+		for (int k = 0; k < GP_KINDS; k++) others[k] = k == i ? "" : all[k];
+		gp_choose(i, others, out, sizeof out); CHECK_STR(out, "");
+	}
+	/* A mix without a piece: its place marked, the box art no 3D box, the title screen no screenshot. */
+	static const char *const some[GP_KINDS] = { "art", "", "", "title", "logo" }, *const art[GP_KINDS] = { "art", "", "", "", "" };
+	gp_choose(GP_MIX_SHOT, some, out, sizeof out); CHECK_STR(out, "\x1f/\x1f/\x1f" "logo");
+	gp_choose(GP_MIX_TITLE, some, out, sizeof out); CHECK_STR(out, "\x1f" "title\x1f/\x1f");
+	gp_choose(GP_MIX_SHOT_LOGO, some, out, sizeof out); CHECK_STR(out, "\x1f/\x1f\x1f" "logo");
+	for (int i = GP_MIX_SHOT; i < GP_COUNT; i++) { gp_choose(i, art, out, sizeof out); CHECK_STR(out, ""); }
+	CHECK_EQ(gp_dirs(GP_BOXART), MD_ART_DIRS); CHECK_EQ(gp_dirs(GP_LOGO), MD_LOGOS); CHECK_EQ(gp_dirs(-1), MD_ART_DIRS);
+	CHECK_EQ(gp_dirs(GP_MIX_SHOT), MD_SHOTS | MD_BOX3D | MD_LOGOS); CHECK_EQ(gp_dirs(GP_MIX_TITLE), MD_TITLES | MD_BOX3D);
+	gp_choose(GP_MIX_SHOT, all, out, 8); CHECK_STR(out, "");
 }

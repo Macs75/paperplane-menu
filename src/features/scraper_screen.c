@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* PaperPlane menu: Settings > Apps > Scraper (scraper_screen.h).
  *
- * Its wording. Rows: "Account" (the name), "Systems" ("All", "N selected"), "Box art", "Screenshot",
- * "Label", "Video", "Rating", "Synopsis" ("On", "Off"), "Overwrite" ("Off", "On"), "Region" ("Auto", "USA", "Europe",
- * "Japan", "World"), "Start" or "Resume". Hints: "Requests today: N / N", "About 3 MB a game", "Data: ScreenScraper.fr".
+ * Its wording. Rows: "Account" (the name), "Systems" ("All", "N selected"), "Box art", "3D box", "Screenshot",
+ * "Title screen", "Logo", "Cartridge label", "Video", "Rating", "Synopsis" ("On", "Off"), "Overwrite" ("Off", "On"),
+ * "Region" ("Auto", "USA", "Europe", "Japan", "World"), "Start" or "Resume". Hints: "Requests today: N / N",
+ * "About 3 MB a game", "Data: ScreenScraper.fr".
  * Signed out, and from Account: the sign-in form (signin_form.h) under the title "ScreenScraper". Progress: "N / N", "Found: N",
  * "Not found: N", "Failed: N", "Done", the question "Stop scraping?". The states and errors: "Waiting for Wi-Fi",
  * "Daily limit reached", "ScreenScraper is busy", "ScreenScraper is down", "Paused (low battery)", "Not enough space",
@@ -50,8 +51,10 @@
 #define PASS_MAX  64
 #define NAME_COLS 13 /* the account's name beside Account: room for this much of it */
 
-enum row { R_ACCOUNT, R_SYSTEMS, R_BOX, R_SHOT, R_LABEL, R_VIDEO, R_RATING, R_SYNOPSIS, R_OVERWRITE, R_REGION, R_START, R_COUNT };
-static const char *const g_labels[R_COUNT] = { N_("Account"), N_("Systems"), N_("Box art"), N_("Screenshot"), N_("Label"),
+enum row { R_ACCOUNT, R_SYSTEMS, R_BOX, R_BOX3D, R_SHOT, R_TITLE, R_LOGO, R_LABEL, R_VIDEO, R_RATING, R_SYNOPSIS,
+           R_OVERWRITE, R_REGION, R_START, R_COUNT }; /* from R_BOX as enum pp_scr_tick */
+static const char *const g_labels[R_COUNT] = { N_("Account"), N_("Systems"), N_("Box art"), N_("3D box"), N_("Screenshot"),
+                                               N_("Title screen"), N_("Logo"), N_("Cartridge label"),
                                                N_("Video"), N_("Rating"), N_("Synopsis"), N_("Overwrite"), N_("Region"),
                                                N_("Start") };
 static const char *const g_regions[SCR_R_COUNT] = { N_("Auto"), N_("USA"), N_("Europe"), N_("Japan"), N_("World") };

@@ -416,6 +416,26 @@ class TestRun(Base):
         self.assertIn("<image>./screenshots/V.png</image>", xml)
         self.assertIn("<video>./video/V.mp4</video>", xml)
 
+    def test_the_pictures_of_a_mix(self):
+        """3D box, title screen and logo: each its folder, transparent ones as PNG; off unless ticked; not asked again."""
+        data = b"m" * 30
+        self.rom("GBA", "M.gba", data)
+        media = [["box-2D", "us"], ["box-3D", "us"], ["ss", "wor"], ["sstitle", "wor"], ["wheel-hd", "us"], ["wheel", "eu"]]
+        self.server.world(games=[game(9, GBA, data, "M.gba", media=media)])
+        self.settings(label="off", rating="off", synopsis="off")
+        self.run_to_end()
+        self.assertEqual([r["query"]["media"] for r in self.calls("mediaJeu.php")], ["box-2D(us)"])
+        self.settings(label="off", rating="off", synopsis="off", box3d="on", title="on", logo="on")
+        self.run_to_end()
+        got = {r["query"]["media"]: r["query"].get("outputformat") for r in self.calls("mediaJeu.php")[1:]}
+        self.assertEqual(got, {"box-3D(us)": "png", "sstitle(wor)": None, "wheel(eu)": "png"})
+        for folder in ("box3d", "titles", "logos"):
+            self.assertEqual(self.media("GBA", folder), ["M.png"])
+        self.assertEqual(self.media("GBA", "screenshots"), [])
+        n = len(self.calls("mediaJeu.php"))
+        self.run_to_end()
+        self.assertEqual(len(self.calls("mediaJeu.php")), n)
+
     def test_video_over_64_mb_is_not_fetched(self):
         data = b"w" * 30
         self.rom("GBA", "W.gba", data)
