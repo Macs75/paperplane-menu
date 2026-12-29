@@ -2315,8 +2315,8 @@ msgid "Box art"
 msgstr "封面"
 
 #: src/features/scraper_screen.c
-msgid "Label"
-msgstr "标签"
+msgid "Cartridge label"
+msgstr "卡带标签"
 
 #: src/features/scraper_screen.c
 msgid "Video"

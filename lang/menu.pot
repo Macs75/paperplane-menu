@@ -2086,7 +2086,7 @@ msgid "Systems"
 msgstr ""
 
 #: src/features/scraper_screen.c
-msgid "Label"
+msgid "Cartridge label"
 msgstr ""
 
 #: src/features/scraper_screen.c

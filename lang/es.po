@@ -2338,8 +2338,8 @@ msgid "Box art"
 msgstr "Carátula"
 
 #: src/features/scraper_screen.c
-msgid "Label"
-msgstr "Etiqueta"
+msgid "Cartridge label"
+msgstr "Etiqueta de cartucho"
 
 #: src/features/scraper_screen.c
 msgid "Video"
