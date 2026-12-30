@@ -1,32 +1,29 @@
 # What the last change of the screens altered, against the revision before it: "<frame pattern>  <areas>" a line
 # (tests/layout_compare.py --old). The next change starts this list anew.
 
-# Settings > General has a row more, Emulators: wherever its list is on screen
-*.settings  body
-*.general  body
-about.about-row  body
-about.back  body
-focus-mode.row*  body
-focus-mode-themed.row-*  body
-games-card-question.row-*  body
-settings-extremes.lower  body
-settings-extremes.top  body
-settings-locked.sound-*  body
-settings-rows.general-*  body,foot,new
-settings-no-wifi*.general-*  body,foot,new
-settings-submenus.power-row  body
-settings-submenus.power-b  body
-settings-submenus.power-start  body
-settings-submenus.time-row  body
-settings-submenus.time-b  body
-settings-submenus.time-start  body
-settings-values.*  body
-update.back  body
-update*.row  body
+# Amiga and Nintendo DS are two more systems: the home screen's length, and what comes after PC Engine
+systems-all.*  body
+grid.*  body
+grid-no-icon.*  body
+accent-rose-grid.*  body
+background-white-grid.*  body
+artbook*  title,body,foot
+cart-cabinet*.home*  body
+first-boot*  body
+settings-lists.focus  body
 
-# The row's page, with each system's emulator, and a system's list
-emulators.*  new
-settings-submenus.emulators-*  new
+# Covers after them in the list, and the new ones
+cart-new-carts.*  body,new
 
-# The message names mGBA's file, GBA's default core
-launch-no-core.*  foot
+# The themes' pictures made for each system: the test theme's colours go by their number
+bg-system-*  title,body,foot
+
+# The theme picker's pictures of the home screens
+settings-themes.*  body
+
+# Two folders more in Roms: the Files scenes open its third one
+files-*  body
+
+# Settings > Emulators: the rows of Nintendo 64, Amiga and Nintendo DS
+emulators.*  body,new
+settings-submenus.emulators-*  body
