@@ -836,6 +836,12 @@ int pp_covers_tick(void)
 	return news;
 }
 
+void pp_covers_forget_shown(void)
+{
+	for (int k = 0; k < PP_COVERS_RING; k++)
+		if (atomic_load(&g_ring[k].state) != R_LOADING && g_ring[k].key[0]) ring_free(&g_ring[k]);
+}
+
 void pp_covers_forget(const char *rel)
 {
 	if (strncmp(rel, "Roms/", 5) || !strchr(rel + 5, '/')) return; /* a system's folder or Roms itself: kept */
@@ -844,9 +850,7 @@ void pp_covers_forget(const char *rel)
 	pthread_cond_signal(&g_cond);
 	pthread_mutex_unlock(&g_lock);
 	start_thread();
-	/* What is in memory of that game goes too. */
-	for (int k = 0; k < PP_COVERS_RING; k++)
-		if (atomic_load(&g_ring[k].state) != R_LOADING && g_ring[k].key[0]) ring_free(&g_ring[k]);
+	pp_covers_forget_shown(); /* what is in memory of that game goes too */
 }
 
 /* ---- the thread ---- */

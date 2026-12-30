@@ -3240,8 +3240,8 @@ static void draw_footer(const char *hints)
 	pp_hints_draw(&pp_font_body, x, y + LAY.foot_text_y, FOOT_COLS, line, hint_button(), ROLE.text_dim);
 }
 
-/* One of the system's folders has a gamelist.xml, its games' ratings and synopses (gameinfo.h): known from
- * their listing. */
+/* One of the system's folders has a gamelist.xml, or another system's one (listing.h), its games' ratings and synopses
+ * (gameinfo.h): known from their listing. */
 static int sys_has_gamelist(const struct pp_dir *d)
 {
 	for (int i = 0; i < pp_startup.n_systems; i++) {
@@ -5459,12 +5459,16 @@ static int in_top_media(const struct pp_dir *d, const char *path)
 	       (pp_media_dir_kind(folder) & pp_media_top_dirs());
 }
 
-/* The change from a to b is in, over or under one of d's folders, or in its pictures. */
+/* The change from a to b is in, over or under one of d's folders, or in its pictures or texts. */
 static int touched(const struct pp_dir *d, const char *a, const char *b)
 {
 	if (in_top_media(d, a) || in_top_media(d, b)) return 1;
+	const char *top = pp_games_top();
 	for (int i = -1; i < d->n_more; i++) {
-		const char *p = i < 0 ? d->path : d->more[i];
+		const char *p = i < 0 ? d->path : d->more[i], *rest;
+		size_t n;
+		const char *name = pp_roms_split(pp_games_root(), p, &n, &rest);
+		if (name && (pp_media_tree_has(top, name, n, a) || pp_media_tree_has(top, name, n, b))) return 1;
 		if (under(a, p) || under(p, a) || under(b, p) || under(p, b)) return 1;
 	}
 	return 0;
@@ -5587,6 +5591,10 @@ void pp_ui_folders_changed(const char *rel_a, const char *rel_b, const struct pp
 	snprintf(b, sizeof b, "%s/%s", root, rel_b && *rel_b ? rel_b : rel_a);
 	pp_fnd_forget(); /* the search's games are those of the lists renewed below */
 	free_old();
+	const int tree = pp_media_tree_has(pp_games_top(), NULL, 0, a) || pp_media_tree_has(pp_games_top(), NULL, 0, b);
+	/* File transfer and a card's change say "Roms" for anything on the card. */
+	if (tree || !strcasecmp(rel_a, "Roms") || (rel_b && !strcasecmp(rel_b, "Roms"))) pp_worker_tree_again();
+	if (tree) pp_covers_forget_shown();
 	pp_pico8_check(); /* installed or removed: its name on the screens */
 	pp_saver_forget(); /* its clips' folders are renewed below */
 	/* Every folder the change is in or under: listed again when next shown. */

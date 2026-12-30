@@ -63,7 +63,8 @@ Box art and preview clips, optional, in the game's own folder:
   Roms/gba/video/<game>.mp4            A clip, played when you rest on the game.
   <game> is the game's file name without its extension:
     Roms/gba/Advance Wars (USA).gba  ->  Roms/gba/boxart/Advance Wars (USA).png
-  Used when these have nothing: .media/<game>.png, .videos/<game>.mp4, and other systems' images/, videos/ and Imgs/ folders.
+  Used when these have nothing: other systems' .media/, .videos/, images/, videos/ and Imgs/ folders,
+  then ES-DE/downloaded_media/ or downloaded_media/ at the top of the card.
   Pictures: PNG or JPEG, about @boxart_size@ is ideal, at most 1000 x 1000 or so.
   Clips: MP4, H.264 video, 320 x 240 is ideal (480 x 360 at most), 30 fps or less, AAC sound.
   Settings: "Show preview video" (on), "Play preview audio" (on).

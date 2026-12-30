@@ -5,7 +5,8 @@
  *   pp-scrape signin           the user name and password on standard input (two lines): checked with ssuserInfos and,
  *                              when right, saved in GAMES PaperPlane/accounts/screenscraper.txt; the result in the run
  *                              folder's signin file (result=, today=, max=) and as the exit status
- *   pp-scrape start --lang L   a run: the choices in PaperPlane/scraper/settings.txt, the systems' games queued in
+ *   pp-scrape start --lang L [--top DIR]
+ *                              a run: the choices in PaperPlane/scraper/settings.txt, the systems' games queued in
  *                              PaperPlane/scraper/run/job.txt (kept when the same systems are asked again: Resume),
  *                              each result appended to run/journal.txt; the run's state in the run folder's state file
  *
@@ -17,7 +18,8 @@
  * (jeuInfos by CRC, name and size, an arcade set by its name; a zip's own identity next; then jeuRecherche with an
  * exact name match only); the pictures (box art, 3D box, screenshot, title screen, logo, label, at most 640 px, made by
  * the server) and the clip in the same pass, each written under a temporary name, synced and renamed; the texts merged into the system's
- * gamelist.xml (ss_gamelist.h).
+ * gamelist.xml (ss_gamelist.h). DIR is the top of the games' card: without Overwrite, what another system keeps there
+ * (listing.h pp_media_tree) is not missing.
  * Requests follow the account's limits (ss_sched.h). A lookup or a file that gets no answer although ScreenScraper can be
  * reached is given up after a second try: its game has failed and the run goes on. When ScreenScraper can't be reached or
  * refuses, the run tries again for GIVE_UP_MS and then stops with the reason, keeping the job; at the daily limit it stops
@@ -102,6 +104,7 @@ struct opts {
 static struct {
 	char games[512], run[512], scraper[600], jobdir[640], account[640], log[640], wifi_lease[600], net_clock[600];
 	char curl[256], cacert[256], api[256], host[128], softname[64];
+	struct pp_media_tree tree;
 } P;
 
 static const char *env_or(const char *name, const char *fallback)
@@ -310,6 +313,7 @@ struct sysdata {
 	int remaining;
 	int gl_state; /* 0 not read, 1 read, -1 refused */
 	struct gamelist gl;
+	struct gamelist more; /* the tree's: only read */
 	int gl_pending;
 	uint64_t gl_since;
 	int cache_state;
@@ -324,7 +328,7 @@ struct stems { /* lower case, in order */
 };
 
 struct folder_media {
-	char dir[1024];
+	char dir[1024], sub[1024];             /* <dir>/<a place's folder>/<sub>, sub "" for none */
 	unsigned dirs;                         /* its media folders not read yet (enum pp_media_dir) */
 	struct stems media[2][SK_MEDIA_COUNT]; /* 1: also for the games in the folders below (listing.h pp_media_place top) */
 	uint64_t used;
@@ -681,8 +685,8 @@ static int stem_add(struct stems *to, const char *name, size_t n)
 /* The files in dir's media folder p, for each place it is (listing.h; p is the first). */
 static void read_media(struct folder_media *f, const struct pp_media_place *p)
 {
-	char path[1200];
-	snprintf(path, sizeof path, "%s/%s", f->dir, p->folder);
+	char path[2200];
+	snprintf(path, sizeof path, "%s/%s/%s", f->dir, p->folder, f->sub);
 	DIR *d = opendir(path);
 	struct dirent *e;
 	while (d && (e = readdir(d))) {
@@ -696,12 +700,12 @@ static void read_media(struct folder_media *f, const struct pp_media_place *p)
 }
 
 /* The cached media of a game folder (the lock held), each media folder of dirs read once: what the menu's media index would
- * find. */
-static struct folder_media *folder(const char *dir, unsigned dirs)
+ * find. places, sub: as media_index.h pp_media_more. */
+static struct folder_media *folder(const struct pp_media_place *places, const char *dir, const char *sub, unsigned dirs)
 {
 	struct folder_media *f = NULL, *old = &g.folders[0];
 	for (int i = 0; i < FOLDERS_CACHED; i++) {
-		if (!strcmp(g.folders[i].dir, dir)) { f = &g.folders[i]; break; }
+		if (!strcmp(g.folders[i].dir, dir) && !strcmp(g.folders[i].sub, sub)) { f = &g.folders[i]; break; }
 		if (g.folders[i].used < old->used) old = &g.folders[i];
 	}
 	if (!f) {
@@ -713,18 +717,14 @@ static struct folder_media *folder(const char *dir, unsigned dirs)
 			m->s = NULL;
 		}
 		snprintf(f->dir, sizeof f->dir, "%s", dir);
-		f->dirs = 0;
-		DIR *d = opendir(dir);
-		struct dirent *e;
-		while (d && (e = readdir(d)))
-			if (e->d_type != DT_REG) f->dirs |= pp_media_dir_kind(e->d_name);
-		if (d) closedir(d);
+		snprintf(f->sub, sizeof f->sub, "%s", sub);
+		f->dirs = pp_media_dirs_in(dir, places);
 	}
 	dirs &= f->dirs;
 	f->dirs &= ~dirs;
 	if (dirs) {
 		unsigned last = 0;
-		for (const struct pp_media_place *p = pp_media_places; p->folder; last = p->dir, p++)
+		for (const struct pp_media_place *p = places; p->folder; last = p->dir, p++)
 			if (p->dir != last && p->dir & dirs) read_media(f, p);
 		for (int k = 0; k < 2 * SK_MEDIA_COUNT; k++) {
 			struct stems *m = &f->media[k / SK_MEDIA_COUNT][k % SK_MEDIA_COUNT];
@@ -747,14 +747,18 @@ static int has_stem(const struct stems *m, const char *stem)
 /* A game in dir, in or below its system's folder top. */
 static int have_media(const char *top, const char *dir, const char *stem, int kind)
 {
-	const struct folder_media *f = folder(dir, ~0u);
+	const struct folder_media *f = folder(pp_media_places, dir, "", ~0u);
 	if (has_stem(&f->media[0][kind], stem) || has_stem(&f->media[1][kind], stem)) return 1;
-	return strcmp(top, dir) && has_stem(&folder(top, pp_media_top_dirs())->media[1][kind], stem);
+	if (strcmp(top, dir) && has_stem(&folder(pp_media_places, top, "", pp_media_top_dirs())->media[1][kind], stem)) return 1;
+	if (!P.tree.media[0]) return 0;
+	char tree[1024];
+	snprintf(tree, sizeof tree, "%s/%s", P.tree.media, strrchr(top, '/') + 1);
+	return has_stem(&folder(pp_media_tree_places, tree, strcmp(top, dir) ? dir + strlen(top) + 1 : "", ~0u)->media[0][kind], stem);
 }
 
 static void media_added(const char *dir, const char *stem, int kind)
 {
-	struct stems *m = &folder(dir, ~0u)->media[0][kind];
+	struct stems *m = &folder(pp_media_places, dir, "", ~0u)->media[0][kind];
 	if (!has_stem(m, stem) && !stem_add(m, stem, strlen(stem))) qsort(m->s, (size_t)m->n, sizeof *m->s, stem_cmp);
 }
 
@@ -768,9 +772,10 @@ static void sys_path(const struct sysdata *sd, const char *name, char *out, size
 static void gl_ready(struct sysdata *sd)
 {
 	if (sd->gl_state) return;
-	char p[800];
-	sys_path(sd, "gamelist.xml", p, sizeof p);
-	sd->gl_state = gl_load(&sd->gl, p) ? -1 : 1;
+	struct ppi_files f;
+	ppi_files_of(P.games, P.tree.texts, sd->folder, &f);
+	sd->gl_state = gl_load(&sd->gl, f.own) ? -1 : 1;
+	if (f.more[0]) gl_load(&sd->more, f.more);
 	if (sd->gl_state < 0) slog("gamelist system=%s refused", sd->folder);
 	sd->gl_since = ss_now_ms();
 }
@@ -876,11 +881,12 @@ static void sys_flush(struct sysdata *sd)
 			/* The system's info index (ppinfo.h) from the same texts, so that the menu need not make it; the menu's
 			 * lists are read again (changed=). */
 			struct ppi_stamp st;
-			sys_path(sd, "gamelist.xml", p, sizeof p);
-			if (!ppi_stamp_of(p, &st)) {
+			struct ppi_files f;
+			ppi_files_of(P.games, P.tree.texts, sd->folder, &f);
+			if (!ppi_stamp_of(&f, &st)) {
 				char buf[PP_FOLDER_NAME];
 				ppi_path(P.games, pp_folder_index(sd->ps, sd->folder, buf, sizeof buf), p, sizeof p);
-				if (ppi_write(&sd->gl, &st, p)) slog("info_index system=%s write=failed", sd->folder);
+				if (ppi_write(&sd->gl, &sd->more, &st, p)) slog("info_index system=%s write=failed", sd->folder);
 			}
 			sd->touched = 1;
 			g.gen++;
@@ -895,6 +901,7 @@ static void sys_flush(struct sysdata *sd)
 static void sys_free(struct sysdata *sd)
 {
 	if (sd->gl_state == 1) gl_free(&sd->gl);
+	gl_free(&sd->more);
 	sd->gl_state = 0;
 	for (int i = 0; i < sd->ncache; i++) free(sd->cache[i].rel);
 	free(sd->cache);
@@ -1152,9 +1159,10 @@ static char game(struct worker *w, int qi)
 	for (int k = 0; k < SK_MEDIA_COUNT; k++) need[k] = o.tick[k] && (o.overwrite || !have_media(top, dir, stem, k));
 	gl_ready(sd);
 	int gi = sd->gl_state == 1 ? gl_find(&sd->gl, rel) : -1;
+	const int mi = gl_find(&sd->more, rel);
 	if (sd->gl_state == 1) {
-		need[T_RATING] = o.tick[T_RATING] && (o.overwrite || !gl_has(&sd->gl, gi, "rating"));
-		need[T_SYNOPSIS] = o.tick[T_SYNOPSIS] && (o.overwrite || !gl_has(&sd->gl, gi, "desc"));
+		need[T_RATING] = o.tick[T_RATING] && (o.overwrite || !(gl_has(&sd->gl, gi, "rating") || gl_has(&sd->more, mi, "rating")));
+		need[T_SYNOPSIS] = o.tick[T_SYNOPSIS] && (o.overwrite || !(gl_has(&sd->gl, gi, "desc") || gl_has(&sd->more, mi, "desc")));
 	}
 	if (sd->sets && pp_set_names()) {
 		size_t n;
@@ -1279,7 +1287,7 @@ static char game(struct worker *w, int qi)
 			int ticked = !strcmp(f[i].tag, "desc") || !strcmp(f[i].tag, "rating") || !strcmp(f[i].tag, "image") ||
 			             !strcmp(f[i].tag, "thumbnail") || !strcmp(f[i].tag, "video") || !strcmp(f[i].tag, "name");
 			if (ticked && o.overwrite) repl[nrepl++] = f[i];
-			else fill[nfill++] = f[i];
+			else if (o.overwrite || !gl_has(&sd->more, mi, f[i].tag)) fill[nfill++] = f[i];
 		}
 		if (gl_set(&sd->gl, rel, attrs, repl, nrepl, 1) || gl_set(&sd->gl, rel, attrs, fill, nfill, 0)) failed = 1;
 	}
@@ -1714,7 +1722,7 @@ static int cmd_signin(void)
 	return !strcmp(result, "ok") || !strcmp(result, "daily") ? EXIT_OK : EXIT_FAILED;
 }
 
-static int cmd_start(const char *lang)
+static int cmd_start(const char *lang, const char *top)
 {
 	char p[700];
 	snprintf(p, sizeof p, "%s/lock", P.run);
@@ -1738,6 +1746,7 @@ static int cmd_start(const char *lang)
 		return EXIT_FAILED;
 	}
 	memset(&a, 0, sizeof a);
+	if (top) pp_media_tree_find(top, &P.tree);
 	static struct pp_roms roms;
 	static char path[PP_SOURCES_MAX][PP_FOLDER_PATH];
 	pp_roms_read(P.games, NULL, &roms);
@@ -1880,9 +1889,13 @@ int main(int argc, char **argv)
 	http_setup();
 	if (argc >= 2 && !strcmp(argv[1], "signin")) return cmd_signin();
 	if (argc >= 2 && !strcmp(argv[1], "start")) {
-		const char *lang = argc >= 4 && !strcmp(argv[2], "--lang") ? argv[3] : "en";
-		return cmd_start(lang);
+		const char *lang = "en", *top = NULL;
+		for (int i = 2; i + 1 < argc; i += 2) {
+			if (!strcmp(argv[i], "--lang")) lang = argv[i + 1];
+			else if (!strcmp(argv[i], "--top")) top = argv[i + 1];
+		}
+		return cmd_start(lang, top);
 	}
-	fprintf(stderr, "usage: pp-scrape --has-key | signin | start [--lang en|es|pt|zh]\n");
+	fprintf(stderr, "usage: pp-scrape --has-key | signin | start [--lang en|es|pt|zh] [--top DIR]\n");
 	return 64;
 }

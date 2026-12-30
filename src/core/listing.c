@@ -56,10 +56,70 @@ const struct pp_media_place pp_media_places[] = {
 	{ 0 },
 };
 
-unsigned pp_media_dir_kind(const char *name)
+/* ES-DE */
+const struct pp_media_place pp_media_tree_places[] = {
+	{ MD_T_COVERS, "covers", "", g_pics, PM_BOX, 0, 0 },
+	{ MD_T_3DBOXES, "3dboxes", "", g_pics, PM_BOX3D, 0, 0 },
+	{ MD_T_SHOTS, "screenshots", "", g_pics, PM_SHOT, 0, 0 },
+	{ MD_T_TITLES, "titlescreens", "", g_pics, PM_TITLE, 0, 0 },
+	{ MD_T_MARQUEES, "marquees", "", g_pics, PM_LOGO, 0, 0 },
+	{ MD_T_VIDEOS, "videos", "", g_mp4, PM_VIDEO, 0, 0 },
+	{ 0 },
+};
+static const char *const g_tree_media[] = { "ES-DE/downloaded_media", "downloaded_media" }; /* the first there */
+static const char g_tree_texts[] = "ES-DE/gamelists";
+
+static unsigned dir_kind(const struct pp_media_place *p, const char *name)
 {
-	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+	for (; p->folder; p++)
 		if (!strcasecmp(name, p->folder)) return p->dir;
+	return 0;
+}
+
+unsigned pp_media_dir_kind(const char *name) { return dir_kind(pp_media_places, name); }
+
+unsigned pp_media_dirs_in(const char *dir, const struct pp_media_place *places)
+{
+	unsigned dirs = 0;
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	while (d && (e = readdir(d)))
+		if (e->d_type != DT_REG) dirs |= dir_kind(places, e->d_name);
+	if (d) closedir(d);
+	return dirs;
+}
+
+static int tree_folder(const char *top, const char *rel, char out[PP_TREE_PATH])
+{
+	struct stat st;
+	if (snprintf(out, PP_TREE_PATH, "%s/%s", top, rel) < PP_TREE_PATH && stat(out, &st) == 0 && S_ISDIR(st.st_mode)) return 1;
+	out[0] = 0;
+	return 0;
+}
+
+void pp_media_tree_find(const char *top, struct pp_media_tree *t)
+{
+	if (!tree_folder(top, g_tree_media[0], t->media)) tree_folder(top, g_tree_media[1], t->media);
+	tree_folder(top, g_tree_texts, t->texts);
+}
+
+unsigned pp_media_tree_dirs(const struct pp_media_tree *t, const char *name, size_t n, char *out, size_t len)
+{
+	if (!t->media[0] || snprintf(out, len, "%s/%.*s", t->media, (int)n, name) >= (int)len) return 0;
+	return pp_media_dirs_in(out, pp_media_tree_places);
+}
+
+int pp_media_tree_has(const char *top, const char *name, size_t n, const char *path)
+{
+	const char *const at[] = { g_tree_media[0], g_tree_media[1], g_tree_texts };
+	const size_t k = strlen(path);
+	char own[PP_TREE_PATH];
+	for (size_t i = 0; i < sizeof at / sizeof at[0]; i++) {
+		const int o = snprintf(own, sizeof own, "%s/%s%s%.*s", top, at[i], name ? "/" : "", name ? (int)n : 0, name ? name : "");
+		if (o >= (int)sizeof own) continue;
+		const size_t both = k < (size_t)o ? k : (size_t)o;
+		if (!strncasecmp(path, own, both) && (path[both] == 0 || path[both] == '/') && (own[both] == 0 || own[both] == '/')) return 1;
+	}
 	return 0;
 }
 
@@ -93,13 +153,15 @@ size_t pp_media_stem(const struct pp_media_place *p, const char *name, int *ext)
 	return n - cut;
 }
 
-unsigned pp_media_kind_dirs(int kind)
+static unsigned kind_dirs(const struct pp_media_place *p, int kind)
 {
 	unsigned dirs = 0;
-	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+	for (; p->folder; p++)
 		if (p->kind == kind) dirs |= p->dir;
 	return dirs;
 }
+
+unsigned pp_media_kind_dirs(int kind) { return kind_dirs(pp_media_places, kind) | kind_dirs(pp_media_tree_places, kind); }
 
 unsigned pp_media_top_dirs(void)
 {

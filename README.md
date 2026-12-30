@@ -73,11 +73,11 @@ Files go beside the games on `GAMES`, named after the game's file without its ex
 | Logo | `logos/<game>.png` or `.jpg` | `Roms/gba/logos/Advance Wars (USA).png` |
 | Preview clip | `video/<game>.mp4` | `Roms/gba/video/Advance Wars (USA).mp4` |
 
-Media that other systems left beside the games is used where these folders have no file, and is never changed:
-`.media/`, `.videos/`, `images/`, `videos/` and `Imgs/`. Pictures: PNG or JPEG, best under about 1000 pixels a side.
-Clips: MP4 with H.264 video (Main or Baseline profile) and AAC audio; 320 x 240 at up to 30 fps is recommended. With
-Wi-Fi, Settings > Apps > Scraper downloads all of these; there, 3D box, Screenshot, Title screen, Logo and Video are Off
-until turned on.
+Where these have no file, other systems' media is used and never changed: `.media/`, `.videos/`, `images/`, `videos/`,
+`Imgs/`, then `ES-DE/downloaded_media/` or `downloaded_media/` at the top of the card. Pictures: PNG or JPEG, best under
+about 1000 pixels a side. Clips: MP4 with H.264 video (Main or Baseline profile) and AAC audio; 320 x 240 at up to 30 fps
+is recommended. With Wi-Fi, Settings > Apps > Scraper downloads all of these; there, 3D box, Screenshot, Title screen,
+Logo and Video are Off until turned on.
 
 Settings > Appearance has four settings for a game list with a preview:
 

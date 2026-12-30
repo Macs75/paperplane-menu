@@ -7,6 +7,7 @@
 #include "pp.h"
 
 #define PP_LIST_DIRS 16 /* folders in one list at most */
+#define PP_TREE_PATH 700
 struct pp_item {
 	uint32_t off;      /* the file's name, in pool */
 	uint32_t is_dir:1;
@@ -23,7 +24,10 @@ struct pp_item {
 /* Media folders seen while listing a folder. They are never listed. MD_PORT_DIRS: a Ports listing (PP_EXT_NO_DIRS) saw a
  * port's own folder, which may hold the port's pictures (port_art.h). */
 enum pp_media_dir { MD_BOXART = 1, MD_VIDEO = 2, MD_MEDIA = 4, MD_VIDEOS = 8, MD_PORT_DIRS = 16, MD_LABELS = 32, MD_SHOTS = 64,
-                    MD_BOX3D = 128, MD_TITLES = 256, MD_LOGOS = 512, MD_ES_IMAGES = 1024, MD_ES_VIDEOS = 2048, MD_IMGS = 4096 };
+                    MD_BOX3D = 128, MD_TITLES = 256, MD_LOGOS = 512, MD_ES_IMAGES = 1024, MD_ES_VIDEOS = 2048, MD_IMGS = 4096,
+                    /* in a media tree (pp_media_tree) */
+                    MD_T_COVERS = 1 << 13, MD_T_3DBOXES = 1 << 14, MD_T_SHOTS = 1 << 15, MD_T_TITLES = 1 << 16,
+                    MD_T_MARQUEES = 1 << 17, MD_T_VIDEOS = 1 << 18 };
 
 /* What a game can have, in the scraper's order (ss_game.h enum ss_kind). */
 enum pp_media_kind { PM_BOX, PM_BOX3D, PM_SHOT, PM_TITLE, PM_LOGO, PM_LABEL, PM_VIDEO, PM_KINDS };
@@ -44,21 +48,40 @@ extern const struct pp_media_place pp_media_places[];
 /* The length of the game's name in the name of a file in p's folder, and its extension's index in p->exts (ext may be
  * NULL); 0 when it is no file of p's. */
 size_t pp_media_stem(const struct pp_media_place *p, const char *name, int *ext);
-/* The folders (enum pp_media_dir bits) with files of a kind; those with a top place. */
+/* The folders (enum pp_media_dir bits) with files of a kind, a media tree's too; those with a top place. */
 unsigned pp_media_kind_dirs(int kind);
 unsigned pp_media_top_dirs(void);
 /* The folder of ours for a kind. */
 const char *pp_media_own_folder(int kind);
 /* A media folder of another system's, read or not: nothing in it is ever changed. */
 int pp_media_foreign(const char *name);
+/* The folders of places (a table as pp_media_places) that are in dir: one read of it. */
+unsigned pp_media_dirs_in(const char *dir, const struct pp_media_place *places);
+
+/* What another system keeps apart from the games, at the top of their card, under the names of the folders in Roms. Only
+ * ever read. */
+struct pp_media_tree {
+	char media[PP_TREE_PATH]; /* <media>/<folder>/<a place's folder>/<the game's folders below its system's>/<file>; "" none */
+	char texts[PP_TREE_PATH]; /* <texts>/<folder>/gamelist.xml; "" none */
+};
+/* The places in <media>/<folder>. Their folders' names say nothing about the folders under Roms. */
+extern const struct pp_media_place pp_media_tree_places[];
+/* Looks for the tree at the card's top. */
+void pp_media_tree_find(const char *top, struct pp_media_tree *t);
+/* <media>/<folder> into out, folder being the n bytes at name; which of the places' folders are there. */
+unsigned pp_media_tree_dirs(const struct pp_media_tree *t, const char *name, size_t n, char *out, size_t len);
+/* path (any case) is where a tree at top is or could be, in it or over it; with name (n bytes, else NULL) that folder's
+ * part alone. */
+int pp_media_tree_has(const char *top, const char *name, size_t n, const char *path);
 
 struct pp_listing {
 	struct pp_item *items;
 	size_t count;
 	char *pool;
 	unsigned media_dirs; /* enum pp_media_dir bits, of all the folders */
-	unsigned src_media[PP_LIST_DIRS]; /* ... of each */
-	unsigned gamelist;   /* a bit for each folder with a gamelist.xml (any case): ratings and synopses (ppinfo.h) */
+	unsigned src_media[PP_LIST_DIRS]; /* ... of each, those in it only */
+	unsigned gamelist;   /* a bit for each folder with a gamelist.xml (any case), or one in a media tree: ratings and
+	                        synopses (ppinfo.h) */
 };
 
 /* Which media folder a folder name is (any case, as FAT ignores it), or 0. */

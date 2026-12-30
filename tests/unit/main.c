@@ -48,6 +48,7 @@ int main(void)
 	test_media_index();
 	test_media_places();
 	test_media_other_systems();
+	test_media_tree();
 	test_media_hidden_folders();
 	test_port_json();
 	test_port_gameinfo();
@@ -102,10 +103,12 @@ int main(void)
 	test_ppinfo_values();
 	test_ppinfo_index();
 	test_ppinfo_files();
+	test_ppinfo_two_gamelists();
 	test_names_clean();
 	test_names_folders();
 	test_names_old_folder();
 	test_names();
+	test_names_media_tree();
 	test_preview_wrap();
 	test_preview_scroll();
 	test_preview_star();

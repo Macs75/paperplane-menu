@@ -185,9 +185,9 @@ void pp_ui_info_want(void);
 /* The selected game's synopsis has arrived (gameinfo.h PP_GI_TEXT): only its box drawn again, and where (1); 0 when no
  * synopsis box is on screen (then nothing need be drawn). */
 int pp_ui_synopsis_in(int *x, int *y, int *w, int *h);
-/* Files changed something under Roms: rel_a where the item was, rel_b where it is now (paths
- * relative to GAMES; rel_b may be ""). Every folder of the menu's that it is in or under is
- * listed again, with its box art and clips; roms (Roms as it is now) gives the systems list and
+/* Files changed something under Roms or in a media tree (listing.h): rel_a where the item was, rel_b where it is now
+ * (paths relative to GAMES; rel_b may be ""). Every folder of the menu's that it is in or under, or whose media or texts
+ * it is of, is listed again, with its box art and clips; roms (Roms as it is now) gives the systems list and
  * each one's folders. The decoded pictures are dropped (media.h pp_media_forget). */
 void pp_ui_folders_changed(const char *rel_a, const char *rel_b, const struct pp_roms *roms);
 /* The games card changed (main.c gc_*): every list read again. home: it is another card's games, so back to the home

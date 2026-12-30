@@ -252,7 +252,8 @@ static void index_of(const char *sys, const char *sub, const char *const *exts)
 	media = g_l.media_dirs & pp_media_top_dirs();
 	pp_listing_free(&g_l);
 	CHECK_EQ(pp_list_dir(dir, exts, &g_l, NULL, NULL), 0);
-	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, *sub ? top : NULL, media, &g_l, &g_ix), 0);
+	const struct pp_media_more more = { pp_media_places, media, 0, top, "" };
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &more, *sub != 0, &g_l, &g_ix), 0);
 }
 
 static const char *of(const uint32_t *column, const char *name)
@@ -362,6 +363,144 @@ void test_media_other_systems(void)
 	pp_listing_free(&g_l);
 
 	char cmd[300];
+	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+	if (system(cmd) != 0) fprintf(stderr, "cleanup failed\n");
+}
+
+/* sys's folders (two at most, below Roms/) listed and indexed with the tree at top; sub: a folder in the first. */
+static void index_tree(const char *top, const char *const *sys, int n, const char *sub, const char *const *exts)
+{
+	static char dir[2][700], at[2][PP_TREE_PATH];
+	struct pp_media_tree t;
+	struct pp_media_more more[2];
+	const char *const dirs[] = { dir[0], dir[1] };
+	pp_media_index_free(&g_ix);
+	pp_listing_free(&g_l);
+	pp_media_tree_find(top, &t);
+	for (int i = 0; i < n; i++) {
+		snprintf(dir[i], sizeof dir[i], "%s/Roms/%s%s%s", g_dir, sys[i], *sub ? "/" : "", sub);
+		at[i][0] = 0;
+		more[i] = (struct pp_media_more){ pp_media_tree_places, pp_media_tree_dirs(&t, sys[i], strlen(sys[i]), at[i], sizeof at[i]), i, at[i], sub };
+	}
+	CHECK_EQ(pp_list_dirs(dirs, n, exts, &g_l, NULL, NULL), 0);
+	CHECK_EQ(pp_media_index_build(dirs, n, more, n, &g_l, &g_ix), 0);
+}
+
+/* ... a file by its path below g_dir. */
+static const char *at(const uint32_t *column, const char *name)
+{
+	static char path[1024];
+	const int i = item_named(&g_l, name);
+	path[0] = 0;
+	if (i >= 0) pp_media_index_path(&g_ix, column[i], path, sizeof path);
+	return path[0] ? path + strlen(g_dir) + 1 : "";
+}
+
+static int ix_none(int i)
+{
+	return i >= 0 && !g_ix.art[i] && !g_ix.box3d[i] && !g_ix.shot[i] && !g_ix.title[i] && !g_ix.logo[i] && !g_ix.video[i];
+}
+
+/* What another system keeps apart from the games: <system>/<kind>/<the game's folder>/<its name>. */
+void test_media_tree(void)
+{
+	static const char *const gba[] = { "gba", NULL }, *const one[] = { "gba" }, *const two[] = { "gba", "Game Boy Advance (GBA)" };
+	struct pp_media_tree t;
+	char out[PP_TREE_PATH], cmd[300], want[400];
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-media-%d", (int)getpid());
+	mkdir(g_dir, 0755);
+	puts_("Roms/gba/Foo.gba", "x");
+	puts_("Roms/gba/Bar.gba", "x");
+	puts_("Roms/gba/Hacks/Foo.gba", "x");
+	puts_("Roms/gba/Hacks/Deep.gba", "x");
+	puts_("Roms/Game Boy Advance (GBA)/Foo.gba", "x");
+	puts_("Roms/Game Boy Advance (GBA)/Other.gba", "x");
+
+	/* No tree: nothing is asked for. */
+	pp_media_tree_find(g_dir, &t);
+	CHECK(!t.media[0] && !t.texts[0]);
+	CHECK_EQ(pp_media_tree_dirs(&t, "gba", 3, out, sizeof out), 0);
+
+	/* The second place, then the first before it, whatever it has. */
+	puts_("downloaded_media/gba/covers/Bar.png", "p");
+	pp_media_tree_find(g_dir, &t);
+	snprintf(want, sizeof want, "%s/downloaded_media", g_dir);
+	CHECK_STR(t.media, want);
+	CHECK(!t.texts[0]);
+	index_tree(g_dir, one, 1, "", gba);
+	CHECK_STR(at(g_ix.art, "Bar.gba"), "downloaded_media/gba/covers/Bar.png");
+	puts_("ES-DE/gamelists/gba/gamelist.xml", "x");
+	puts_("ES-DE/downloaded_media/gba/covers/foo.JPG", "p"); /* names in any case */
+	pp_media_tree_find(g_dir, &t);
+	snprintf(want, sizeof want, "%s/ES-DE/downloaded_media", g_dir);
+	CHECK_STR(t.media, want);
+	snprintf(want, sizeof want, "%s/ES-DE/gamelists", g_dir);
+	CHECK_STR(t.texts, want);
+
+	puts_("ES-DE/downloaded_media/gba/covers/Foo.jpeg", "p");
+	puts_("ES-DE/downloaded_media/gba/covers/Bar.webp", "p");
+	puts_("ES-DE/downloaded_media/gba/3dboxes/Foo.png", "p");
+	puts_("ES-DE/downloaded_media/gba/screenshots/Foo.png", "p");
+	puts_("ES-DE/downloaded_media/gba/titlescreens/Foo.png", "p");
+	puts_("ES-DE/downloaded_media/gba/marquees/Foo.png", "p");
+	puts_("ES-DE/downloaded_media/gba/videos/Foo.mp4", "v");
+	puts_("ES-DE/downloaded_media/gba/videos/Bar.mkv", "v");
+	puts_("ES-DE/downloaded_media/gba/miximages/Bar.png", "p");
+	puts_("ES-DE/downloaded_media/gba/physicalmedia/Bar.png", "p");
+	puts_("ES-DE/downloaded_media/gba/fanart/Bar.png", "p");
+	puts_("ES-DE/downloaded_media/gba/backcovers/Bar.png", "p");
+	puts_("ES-DE/downloaded_media/gba/covers/Deep.png", "p");
+	puts_("ES-DE/downloaded_media/gba/covers/Hacks/Foo.png", "p");
+	puts_("ES-DE/downloaded_media/gba/videos/Hacks/Deep.mp4", "v");
+	pp_media_tree_find(g_dir, &t);
+	const unsigned all = MD_T_COVERS | MD_T_3DBOXES | MD_T_SHOTS | MD_T_TITLES | MD_T_MARQUEES | MD_T_VIDEOS;
+	CHECK_EQ(pp_media_tree_dirs(&t, "gba/Hacks", 3, out, sizeof out), all);
+	CHECK_EQ(pp_media_tree_dirs(&t, "snes", 4, out, sizeof out), 0);
+	unsigned kinds = 0;
+	for (int k = 0; k < PM_KINDS; k++) kinds |= pp_media_kind_dirs(k);
+	CHECK_EQ(kinds & all, all);
+	index_tree(g_dir, one, 1, "", gba);
+	CHECK_STR(at(g_ix.art, "Foo.gba"), "ES-DE/downloaded_media/gba/covers/foo.JPG");
+	CHECK_STR(at(g_ix.box3d, "Foo.gba"), "ES-DE/downloaded_media/gba/3dboxes/Foo.png");
+	CHECK_STR(at(g_ix.shot, "Foo.gba"), "ES-DE/downloaded_media/gba/screenshots/Foo.png");
+	CHECK_STR(at(g_ix.title, "Foo.gba"), "ES-DE/downloaded_media/gba/titlescreens/Foo.png");
+	CHECK_STR(at(g_ix.logo, "Foo.gba"), "ES-DE/downloaded_media/gba/marquees/Foo.png");
+	CHECK_STR(at(g_ix.video, "Foo.gba"), "ES-DE/downloaded_media/gba/videos/Foo.mp4");
+	CHECK_STR(at(g_ix.label, "Foo.gba"), "");
+	CHECK(ix_none(item_named(&g_l, "Bar.gba")));
+
+	/* A folder below: the same one in each kind's, not those above it. */
+	index_tree(g_dir, one, 1, "Hacks", gba);
+	CHECK_STR(at(g_ix.art, "Foo.gba"), "ES-DE/downloaded_media/gba/covers/Hacks/Foo.png");
+	CHECK_STR(at(g_ix.art, "Deep.gba"), "");
+	CHECK_STR(at(g_ix.video, "Deep.gba"), "ES-DE/downloaded_media/gba/videos/Hacks/Deep.mp4");
+
+	/* Several folders of one system: each under its own name. */
+	puts_("ES-DE/downloaded_media/Game Boy Advance (GBA)/covers/Other.png", "p");
+	index_tree(g_dir, two, 2, "", gba);
+	CHECK_STR(at(g_ix.art, "Other.gba"), "ES-DE/downloaded_media/Game Boy Advance (GBA)/covers/Other.png");
+	CHECK_EQ(g_ix.n_art, 2); /* the other Foo has none */
+
+	/* What is beside the game wins, kind by kind. */
+	puts_("Roms/gba/images/Foo-thumb.png", "p");
+	puts_("Roms/gba/video/Foo.mp4", "v");
+	index_tree(g_dir, one, 1, "", gba);
+	CHECK_STR(at(g_ix.art, "Foo.gba"), "Roms/gba/images/Foo-thumb.png");
+	CHECK_STR(at(g_ix.video, "Foo.gba"), "Roms/gba/video/Foo.mp4");
+	CHECK_STR(at(g_ix.shot, "Foo.gba"), "ES-DE/downloaded_media/gba/screenshots/Foo.png");
+
+	/* Its folders' names hide nothing under Roms, and none of them is ours. */
+	CHECK(pp_name_visible("covers", 1, gba) && pp_name_visible("marquees", 1, gba) && pp_name_visible("3dboxes", 1, gba));
+	for (const struct pp_media_place *p = pp_media_tree_places; p->folder; p++) CHECK(!p->ours && !p->top);
+
+	/* Where a change is one of the tree's. */
+	CHECK(pp_media_tree_has("/c", NULL, 0, "/c/es-de") && pp_media_tree_has("/c", NULL, 0, "/c/downloaded_media/gba/covers/A.png"));
+	CHECK(pp_media_tree_has("/c", "gba", 3, "/c/ES-DE/gamelists") && pp_media_tree_has("/c", "gba", 3, "/c/ES-DE/Gamelists/GBA/gamelist.xml"));
+	CHECK(!pp_media_tree_has("/c", "gba", 3, "/c/ES-DE/gamelists/gbc") && !pp_media_tree_has("/c", "gb", 2, "/c/downloaded_media/gba"));
+	CHECK(!pp_media_tree_has("/c", NULL, 0, "/c/Roms/gba") && !pp_media_tree_has("/c", NULL, 0, "/c/ES-DE/themes"));
+
+	pp_media_index_free(&g_ix);
+	pp_listing_free(&g_l);
 	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
 	if (system(cmd) != 0) fprintf(stderr, "cleanup failed\n");
 }

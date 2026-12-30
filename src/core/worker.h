@@ -163,6 +163,12 @@ void pp_worker_note_saves(void);
  * after the worker's other steps already asked for. The log line games_sync ms= on a test boot only. */
 void pp_worker_sync_games(void);
 const char *pp_games_root(void);
+/* The top of the card the games are on, under GAMES where that has it too. */
+const char *pp_games_top(void);
+/* What another system keeps there (listing.h). Looked for when it is first asked for, and again after pp_worker_tree_again
+ * (any thread). Not on the UI's thread: it may read the card. */
+void pp_worker_tree(struct pp_media_tree *out);
+void pp_worker_tree_again(void);
 /* RetroArch's saved settings on GAMES: PaperPlane/retroarch.cfg, and the folder of its overrides
  * and remaps, PaperPlane/retroarch. */
 void pp_ra_saved_cfg_path(char *out, size_t len);

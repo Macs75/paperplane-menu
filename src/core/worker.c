@@ -98,6 +98,33 @@ const char *pp_games_root(void)
 	return pp_env("PAPERPLANE_GAMES", "/mnt/games");
 }
 
+const char *pp_games_top(void)
+{
+	static _Thread_local char top[600];
+	const char *card = pp_gc_root();
+	if (!card) return pp_games_root();
+	if (!atomic_load(&pp_roms_is_top)) return card;
+	snprintf(top, sizeof top, "%s/Roms", pp_games_root());
+	return top;
+}
+
+static pthread_mutex_t g_tree_m = PTHREAD_MUTEX_INITIALIZER;
+static struct pp_media_tree g_tree; /* under g_tree_m */
+static atomic_int g_tree_known;
+
+void pp_worker_tree(struct pp_media_tree *out)
+{
+	pthread_mutex_lock(&g_tree_m);
+	if (!atomic_exchange(&g_tree_known, 1)) {
+		pp_media_tree_find(pp_games_top(), &g_tree);
+		if (pp_testlog) pp_log_event("media_tree", "media=%s texts=%s", g_tree.media, g_tree.texts);
+	}
+	*out = g_tree;
+	pthread_mutex_unlock(&g_tree_m);
+}
+
+void pp_worker_tree_again(void) { atomic_store(&g_tree_known, 0); }
+
 static void wake_ui(void)
 {
 	char b = 1;
@@ -637,13 +664,38 @@ static unsigned top_media(const struct pp_dir *d, char *top, size_t len)
 	return 0;
 }
 
+/* The media folders that a list's games have and that are not beside them, in order. */
+struct elsewhere {
+	int n;
+	struct pp_media_more at[1 + PP_SOURCES_MAX];
+	char path[1 + PP_SOURCES_MAX][PP_TREE_PATH];
+};
+
+static unsigned look_elsewhere(struct pp_dir *d, const char *const *paths, int n, const struct pp_media_tree *tree,
+                               struct elsewhere *e)
+{
+	unsigned all = d->top_dirs = top_media(d, e->path[0], sizeof e->path[0]);
+	e->n = 0;
+	if (all) e->at[e->n++] = (struct pp_media_more){ pp_media_places, all, 0, e->path[0], "" };
+	for (int i = 0; tree->media[0] && i < n; i++) {
+		size_t len;
+		const char *sub, *name = pp_roms_split(pp_games_root(), paths[i], &len, &sub);
+		const unsigned dirs = name ? pp_media_tree_dirs(tree, name, len, e->path[e->n], sizeof e->path[0]) : 0;
+		if (!dirs) continue;
+		e->at[e->n] = (struct pp_media_more){ pp_media_tree_places, dirs, i, e->path[e->n], sub };
+		e->n++;
+		all |= dirs;
+	}
+	return all;
+}
+
 /* Which games have a picture or a clip. After the list is out, so that the list comes no
  * later than without it; only for a folder that has media folders. */
-static void index_media(struct pp_dir *d, const char *top, unsigned top_dirs)
+static void index_media(struct pp_dir *d, const struct elsewhere *e)
 {
 	uint64_t t0 = pp_now_ms();
 	const char *paths[PP_SOURCES_MAX];
-	if (pp_media_index_build(paths, dir_paths(d, paths), top_dirs ? top : NULL, top_dirs, &d->list, &d->media) < 0) {
+	if (pp_media_index_build(paths, dir_paths(d, paths), e->at, e->n, &d->list, &d->media) < 0) {
 		pp_log("media index %s: no memory", d->path);
 		return;
 	}
@@ -661,13 +713,15 @@ static void do_scan(struct pp_dir *d)
 	const int n = dir_paths(d, paths);
 	int rc = pp_list_dirs(paths, n, d->sys ? d->sys->exts : NULL, &l, &d->progress, pause_check);
 	if (rc == 0) {
-		char top[PP_FOLDER_PATH];
-		const unsigned top_dirs = d->top_dirs = top_media(d, top, sizeof top);
+		struct pp_media_tree tree;
+		struct elsewhere more;
 		int tops = 0;
+		pp_worker_tree(&tree);
 		for (int i = 0; d->whole && i < n; i++) tops |= note_top(paths[i], l.src_media[i]);
-		l.media_dirs |= top_dirs;
+		l.media_dirs |= look_elsewhere(d, paths, n, &tree, &more);
 		pause_check();
-		struct pp_names_save *names = d->sys ? pp_names_list(pp_games_root(), d->sys, paths, n, &l) : NULL; /* before the UI sees it */
+		/* before the UI sees it */
+		struct pp_names_save *names = d->sys ? pp_names_list(pp_games_root(), tree.texts, d->sys, paths, n, &l) : NULL;
 		d->list = l;
 		/* The carousel's count, when no folder is in it: its files (folders come first in the list). */
 		if (!l.count || !l.items[0].is_dir) atomic_store(&d->games, (int)(l.count > INT32_MAX ? INT32_MAX : l.count));
@@ -677,7 +731,7 @@ static void do_scan(struct pp_dir *d)
 		pp_log_event("folder_read", "items=%zu ms=%llu%s path=%s", l.count, (unsigned long long)dt, d->n_more ? " more=1" : "", d->path);
 		if (l.media_dirs) {
 			wake_ui();
-			index_media(d, top, top_dirs);
+			index_media(d, &more);
 		}
 		if (names) {
 			wake_ui();

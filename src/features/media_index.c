@@ -10,7 +10,7 @@
 #include "port_art.h"
 
 #define MAX_MEDIA 200000u
-#define TOP_RANK 1024 /* past every place's rank beside the game */
+#define MORE_RANK 1024 /* past every place's rank in one table */
 
 struct cand {
 	const char *base; /* the game's name, in the pool: set once the pool no longer moves */
@@ -121,11 +121,12 @@ static long add_folder(struct build *b, const char *dir, const char *name)
 	return at;
 }
 
-/* The files in dir's media folder p, for each place it is (p is the first), are candidates for the games of src. 0, or -1:
- * no memory. */
-static int read_folder(struct build *b, const char *dir, const struct pp_media_place *p, unsigned src, int rank)
+/* The files in m's media folder p, for each place it is (p is the first), are candidates. 0, or -1: no memory. */
+static int read_folder(struct build *b, const struct pp_media_more *m, const struct pp_media_place *p, int rank)
 {
-	const long path = add_folder(b, dir, p->folder);
+	char in[4096];
+	if (snprintf(in, sizeof in, "%s%s%s", p->folder, m->sub[0] ? "/" : "", m->sub) >= (int)sizeof in) return 0;
+	const long path = add_folder(b, m->dir, in);
 	if (path < 0) return -1;
 	DIR *d = opendir(b->pool.p + path);
 	struct dirent *e;
@@ -138,7 +139,7 @@ static int read_folder(struct build *b, const char *dir, const struct pp_media_p
 			const size_t n = pp_media_stem(q, e->d_name, &ext);
 			if (!n) continue;
 			if (name < 0) name = buf_add(&b->pool, e->d_name, NULL);
-			const struct cand c = { NULL, (uint32_t)name, (uint32_t)n, rank + (int)(q - pp_media_places) * 4 + ext, src };
+			const struct cand c = { NULL, (uint32_t)name, (uint32_t)n, rank + (int)(q - m->places) * 4 + ext, (unsigned)m->src };
 			rc = name < 0 ? -1 : add_cand(&b->lists[q->kind], c);
 		}
 		b->files += name >= 0;
@@ -147,12 +148,11 @@ static int read_folder(struct build *b, const char *dir, const struct pp_media_p
 	return rc;
 }
 
-/* The media folders of dir that dirs has (enum pp_media_dir). */
-static int read_folders(struct build *b, const char *dir, unsigned dirs, unsigned src, int rank)
+static int read_folders(struct build *b, const struct pp_media_more *m, int rank)
 {
 	unsigned last = 0;
-	for (const struct pp_media_place *p = pp_media_places; p->folder; last = p->dir, p++)
-		if (p->dir != last && p->dir & dirs && read_folder(b, dir, p, src, rank) < 0) return -1;
+	for (const struct pp_media_place *p = m->places; p->folder; last = p->dir, p++)
+		if (p->dir != last && p->dir & m->dirs && read_folder(b, m, p, rank) < 0) return -1;
 	return 0;
 }
 
@@ -181,7 +181,7 @@ static void columns(struct pp_media_index *ix, struct column c[PM_KINDS])
 	c[PM_VIDEO] = (struct column){ &ix->video, &ix->n_video };
 }
 
-int pp_media_index_build(const char *const *dirs, int n, const char *top, unsigned top_dirs, const struct pp_listing *l,
+int pp_media_index_build(const char *const *dirs, int n, const struct pp_media_more *more, int n_more, const struct pp_listing *l,
                          struct pp_media_index *out)
 {
 	struct build b = { .ix = out };
@@ -193,8 +193,9 @@ int pp_media_index_build(const char *const *dirs, int n, const char *top, unsign
 	for (int k = 0; k < PM_KINDS; k++)
 		if (!(*col[k].file = calloc(l->count ? l->count : 1, sizeof **col[k].file))) rc = -1;
 
-	for (int src = 0; !rc && src < n; src++) rc = read_folders(&b, dirs[src], l->src_media[src], (unsigned)src, 0);
-	if (!rc && top) rc = read_folders(&b, top, top_dirs, 0, TOP_RANK);
+	for (int src = 0; !rc && src < n; src++)
+		rc = read_folders(&b, &(struct pp_media_more){ pp_media_places, l->src_media[src], src, dirs[src], "" }, 0);
+	for (int i = 0; !rc && i < n_more; i++) rc = read_folders(&b, &more[i], (i + 1) * MORE_RANK);
 
 	for (int k = 0; !rc && k < PM_KINDS; k++) {
 		struct list *of = &b.lists[k];

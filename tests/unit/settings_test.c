@@ -1125,9 +1125,9 @@ void test_settings_picture(void)
 	gp_choose(GP_MIX_TITLE, some, out, sizeof out); CHECK_STR(out, "\x1f" "title\x1f/\x1f");
 	gp_choose(GP_MIX_SHOT_LOGO, some, out, sizeof out); CHECK_STR(out, "\x1f/\x1f\x1f" "logo");
 	for (int i = GP_MIX_SHOT; i < GP_COUNT; i++) { gp_choose(i, art, out, sizeof out); CHECK_STR(out, ""); }
-	CHECK_EQ(gp_dirs(GP_BOXART), MD_BOXART | MD_MEDIA | MD_PORT_DIRS | MD_ES_IMAGES | MD_IMGS); CHECK_EQ(gp_dirs(-1), gp_dirs(GP_BOXART));
-	CHECK_EQ(gp_dirs(GP_BOX3D), MD_BOX3D); CHECK_EQ(gp_dirs(GP_LOGO), MD_LOGOS | MD_ES_IMAGES);
-	CHECK_EQ(gp_dirs(GP_MIX_SHOT), MD_SHOTS | MD_BOX3D | MD_LOGOS | MD_ES_IMAGES);
-	CHECK_EQ(gp_dirs(GP_MIX_TITLE), MD_TITLES | MD_BOX3D | MD_ES_IMAGES);
+	CHECK_EQ(gp_dirs(GP_BOXART), MD_BOXART | MD_MEDIA | MD_PORT_DIRS | MD_ES_IMAGES | MD_IMGS | MD_T_COVERS); CHECK_EQ(gp_dirs(-1), gp_dirs(GP_BOXART));
+	CHECK_EQ(gp_dirs(GP_BOX3D), MD_BOX3D | MD_T_3DBOXES); CHECK_EQ(gp_dirs(GP_LOGO), MD_LOGOS | MD_ES_IMAGES | MD_T_MARQUEES);
+	CHECK_EQ(gp_dirs(GP_MIX_SHOT), MD_SHOTS | MD_BOX3D | MD_LOGOS | MD_ES_IMAGES | MD_T_SHOTS | MD_T_3DBOXES | MD_T_MARQUEES);
+	CHECK_EQ(gp_dirs(GP_MIX_TITLE), MD_TITLES | MD_BOX3D | MD_ES_IMAGES | MD_T_TITLES | MD_T_3DBOXES);
 	gp_choose(GP_MIX_SHOT, all, out, 8); CHECK_STR(out, "");
 }
