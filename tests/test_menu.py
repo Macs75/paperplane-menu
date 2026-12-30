@@ -102,6 +102,11 @@ def stalled(p, word, ms):
 GAVE_UP = re.compile(r"^script: .*(?:gave up after|not there after) .*$", re.M)
 
 
+def bios_files(games):
+    """What is in Bios beside the Amiga's folder, which the menu makes."""
+    return [n for n in os.listdir(os.path.join(games, "Bios")) if n != "amiga"]
+
+
 class MenuTimeout(subprocess.TimeoutExpired):
     """A menu run past its time limit: the message ends with the script's last line on stderr (input_fake.c's
     "script: ..."), which names the wait that had not ended, if any."""
@@ -4049,7 +4054,7 @@ class TestFolderNames(Base):
         self.assertIn(" list_resume system=PS ", out)
         self.assertRegex(out, r"game_launch system=PS \S+ rom=\S+/Roms/psx/Game\.cue")
         self.assertEqual(self.system_folder(), os.path.join(self.games, "Bios"))
-        self.assertEqual(os.listdir(os.path.join(self.games, "Bios")), ["scph5501.bin"])
+        self.assertEqual(bios_files(self.games), ["scph5501.bin"])
         with open(text) as fh:
             text = fh.read()
         self.assertEqual(text.count("game="), 1, "one game, not two")
@@ -9647,13 +9652,13 @@ class TestGamesCardWriters(CardSlot, NetappsCase):
         self.assertRegex(out, r" files_abort job=copy stopped=1 result=cancelled ")
         self.assertLess(out.index("files_abort"), out.index("games_card_settle"))
         self.assertIn("files_screen close why=card", out)
-        self.assertEqual(os.listdir(os.path.join(self.games, "Bios")), [])
+        self.assertEqual(bios_files(self.games), [])
 
     def test_a_card_put_in_waits_for_a_copy(self):
         out = self.play(self.copying() + self.put(self.A) + self.SETTLED, PP_FAKE_COPY_DELAY_US="100000")
         self.assertNotIn("files_abort", out)
         self.assertLess(out.index(" files_copy "), out.index("games_card_settle"))
-        self.assertEqual(os.listdir(os.path.join(self.games, "Bios")), ["big.bin"])
+        self.assertEqual(bios_files(self.games), ["big.bin"])
         self.assertEqual(self.changes(out), [("2", "0")])
 
     def test_syncthing_is_stopped_for_the_change_and_follows_after_it(self):

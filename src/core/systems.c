@@ -191,6 +191,8 @@ const char *pp_system_dir(const struct pp_system *sys)
 	return NULL;
 }
 
+const char *pp_system_bios_folder(const struct pp_system *sys) { return strcmp(sys->key, "AMIGA") ? NULL : sys->folder; }
+
 /* PSP's saves (systems.h): PPSSPP's memory stick is the save folder RetroArch gives the core (libretro/libretro.cpp at
  * the pin), and standalone PPSSPP's --memstick is GAMES/Saves too (run-ppsspp.sh), so both keep PSP/SAVEDATA,
  * PSP/PPSSPP_STATE and PSP/SYSTEM in GAMES/Saves/PSP. A save folder of Saves/PSP would make that Saves/PSP/PSP. */

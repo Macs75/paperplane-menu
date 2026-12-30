@@ -211,7 +211,8 @@ The key (`PS`) is the system's name in themes, settings and logs. The folder (`p
 in `Roms/`, `Saves/` and `States/`. Under `Roms/` the names of ES-DE's regional systems, knulli, muOS, NextUI and MinUI
 are read as well (`src/core/folders.c`); all of a system's folders are one list.
 
-The cores read their BIOS files from `Bios/` itself; Flycast VL also from `Bios/dc/`, where it keeps its own files.
+The cores read their BIOS files from `Bios/` itself; Flycast VL also from `Bios/dc/`, where it keeps its own files. The
+Amiga cores read `Bios/amiga/`, or `Bios/` while that folder has no files.
 
 PaperPlane 0.1.0 named the folders after the keys and read `Bios/<key>/` too. Those folders are renamed, and the BIOS
 files moved to `Bios/`, once after the update and only while Syncthing is off (`src/features/names_rename.h`); any left

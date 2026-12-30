@@ -1215,6 +1215,11 @@ static void *worker_main(void *arg)
 	folders_make(root, roms, focus);
 	ensure_dir(root, "Saves");
 	ensure_dir(root, "States");
+	for (int i = 0; i < pp_system_count; i++) {
+		const char *folder = pp_system_bios_folder(&pp_systems[i]);
+		char rel[64];
+		if (folder && snprintf(rel, sizeof rel, "Bios/%s", folder) < (int)sizeof rel) ensure_dir(root, rel);
+	}
 
 	pp_gc_remember(root);
 	if (pp_gc_in_use()) pp_gc_sync(root); /* the folders made on it: pulled from here on it needs no repair */

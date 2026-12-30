@@ -67,7 +67,7 @@ Box art and preview clips, optional, in the game's own folder:
   Clips: MP4, H.264 video, 320 x 240 is ideal (480 x 360 at most), 30 fps or less, AAC sound.
   Settings: "Show preview video" (on), "Play preview audio" (on).
 
-Bios/         Your own BIOS files, for every system in Bios/ itself.
+Bios/         Your own BIOS files, in Bios/ itself but for the Amiga's.
               Mega-CD: bios_CD_U.bin, bios_CD_E.bin or bios_CD_J.bin (needed).
               PlayStation: scph1001.bin, scph5501.bin, scph7001.bin and others (optional).
               PC Engine CD: syscard3.pce (needed for CD games only).
@@ -75,9 +75,9 @@ Bios/         Your own BIOS files, for every system in Bios/ itself.
               Famicom Disk System (.fds): disksys.rom (needed).
               Dreamcast: dc_boot.bin and dc_flash.bin, in Bios/ or Bios/dc/ (optional).
               Atari Lynx: lynxboot.img (optional).
-              Amiga, by exactly these names (needed): kick34005.A500 (floppy games), kick40068.A1200 (.lha, .hdf
-              and AGA games), kick40060.CD32 and kick40060.CD32.ext (CD32), kick34005.CDTV (CDTV, with
-              kick34005.A500), kick40063.A600 (optional). For .ipf: capsimg.so.
+              Amiga, in Bios/amiga/ and by exactly these names (needed): kick34005.A500 (floppy games),
+              kick40068.A1200 (.lha, .hdf and AGA games), kick40060.CD32 and kick40060.CD32.ext (CD32),
+              kick34005.CDTV (CDTV, with kick34005.A500), kick40063.A600 (optional). For .ipf: capsimg.so.
               Nintendo DS: none needed.
               GBA: gba_bios.bin. Super Game Boy: sgb_bios.bin. Pokemon Mini: bios.min (all optional).
 Saves/        In-game saves, a folder per system (Saves/gba/, ...).

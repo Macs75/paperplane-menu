@@ -71,6 +71,10 @@ const char *pp_system_ra_settings(const struct pp_system *sys);
 /* RetroArch's system folder for this system's games, or NULL: the BIOS folder (saves_layout.h pp_bios_dir). systems.c. */
 const char *pp_system_dir(const struct pp_system *sys);
 
+/* This system's folder in Bios, or NULL: its files are in Bios itself. The Amiga: several Kickstarts, and what PUAE writes
+ * beside them. systems.c. */
+const char *pp_system_bios_folder(const struct pp_system *sys);
+
 /* 1 when RetroArch's save folder for this system's games is GAMES/Saves itself rather than Saves/<folder>/
  * (saves_layout.h): PSP, whose core keeps its memory stick there. systems.c. */
 int pp_system_saves_at_root(const struct pp_system *sys);
