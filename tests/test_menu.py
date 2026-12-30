@@ -263,7 +263,7 @@ GBA_STATES = "States", "gba", "mGBA"  # of the emulator GBA games start in witho
 # One folder per system of the chip's list, in its order, with an extension each accepts (src/core/systems.c).
 EXT = {"GBA": "gba", "GBC": "gbc", "GB": "gb", "SGB": "gb", "NES": "nes", "SNES": "sfc", "N64": "z64", "MD": "md",
        "SMS": "sms", "GG": "gg", "SG1000": "sg", "SEGACD": "cue", "32X": "32x", "DC": "chd", "PS": "chd", "PSP": "iso",
-       "PCE": "pce", "ARCADE": "zip", "NEOGEO": "zip", "NGP": "ngp", "NGPC": "ngc", "WSC": "wsc", "WS": "ws", "SUPA": "sv",
+       "PCE": "pce", "AMIGA": "adf", "NDS": "nds", "ARCADE": "zip", "NEOGEO": "zip", "NGP": "ngp", "NGPC": "ngc", "WSC": "wsc", "WS": "ws", "SUPA": "sv",
        "A2600": "a26", "LYNX": "lnx", "PKM": "min", "PICO8": "p8"}
 # The game systems of the chip's list. Ports (last on it since Linux 7.2) shows only with a script in Roms/ports, which
 # these cards do not have: tests/test_rk3326_ports.py and test_ports.py have Ports.
@@ -2730,11 +2730,11 @@ class TestIconsGridAndAccents(Base):
         cases = [
             ("press RIGHT\n", "GBC"),
             ("press LEFT\npress LEFT\n", "PICO8"),          # round from the first to Settings, then back one
-            # 28 systems and Settings: rows 0-3, ..., 24-27, 28.
-            ("press UP\npress UP\n", "A2600"),              # round to the last row (28), then up a row (24)
+            # 30 systems and Settings: rows 0-3, ..., 24-27, 28-30.
+            ("press UP\npress UP\n", "WS"),                 # round to the last row (28), then up a row (24)
             ("press DOWN\npress DOWN\npress RIGHT\n", "GG"),
             ("press DOWN\n" * 8 + "press RIGHT\n", "GBC"),  # 4 8 12 16 20 24 28, round to 0, then 1
-            ("press DOWN\n" * 7 + "press RIGHT\n", "GBA"),  # Right from the last item (28): round to 0
+            ("press DOWN\n" * 7 + "press RIGHT\n" * 3, "GBA"),  # Right from the last item (30): round to 0
             ("press R1\npress R1\npress L1\npress RIGHT\n", "DC"),  # 12, 24, 12, 13
             ("press R2\n", "SGB"),                           # next letter: Super Game Boy
             # Held: the press moves, the repeats stop at the start instead of going round (as the list).
@@ -3967,9 +3967,9 @@ class TestFolderNames(Base):
         return out
 
     def test_a_knulli_tree(self):
-        out = self.systems(("GBA", "MD", "SG1000", "LYNX", "WS", "WSC", "PCE", "PS", "SUPA"),
+        out = self.systems(("GBA", "MD", "SG1000", "LYNX", "WS", "WSC", "PCE", "PS", "SUPA", "AMIGA", "NDS"),
                            "gba/a.gba", "megadrive/b.md", "sg1000/c.sg", "lynx/d.lnx", "wswan/e.ws", "wswanc/f.wsc", "pcenginecd/g.cue",
-                           "psx/i.chd", "supervision/j.sv", "mame/k.zip", "pico/l.md", "saturn/m.cue")
+                           "psx/i.chd", "supervision/j.sv", "amigacd32/o.chd", "nds/p.nds", "mame/k.zip", "pico/l.md", "saturn/m.cue")
         said = re.search(r"Roms: 3 folders of no system here: (.*)", out).group(1)
         self.assertEqual(sorted(said.split(", ")), ["mame", "pico", "saturn"])
 
@@ -3980,9 +3980,9 @@ class TestFolderNames(Base):
                      "Native Games (PAK)/Clock.pak/launch.sh", "Sega Game Gear (GG)/.keep")
 
     def test_a_muos_tree(self):
-        self.systems(("GB", "GBC", "MD", "PS", "PCE"),
+        self.systems(("GB", "GBC", "MD", "PS", "PCE", "AMIGA", "NDS"),
                      "Nintendo Game Boy/a.gb", "Game Boy Color/b.gbc", "Mega Drive/c.md", "PlayStation/d.cue", "TurboGrafx-16/e.pce",
-                     "Nintendo DS/f.nds")
+                     "Nintendo DS/f.nds", "Commodore Amiga/g.adf", "Sega Saturn/h.cue")
 
     def test_an_es_de_tree_with_regional_names(self):
         self.systems(("MD", "SEGACD", "NES", "SNES", "PCE", "32X"),
@@ -5141,7 +5141,7 @@ class TestEmulators(SwitcherBase):
         self.choose("mgba")
         self.page("press RIGHT\nwaitlog settings_saved\n")  # SNES is its first row now
         self.assertEqual(self.saved(), ["gba_emulator=mgba", "snes_emulator=supafaust"])
-        for core in ("mednafen_supafaust_libretro.so", "arq_snes_libretro.so"):
+        for core in ("mednafen_supafaust_libretro.so", "arq_snes_libretro.so", "mupen64plus_next_libretro.so", "arq_m68k_libretro.so", "arq_nds_libretro.so"):
             os.remove(os.path.join(self.cores, core))
         self.assertNotIn("emulators", settings_rows(self.play("waitall\npress START\nwaitlog host settings_rows\n")))
         self.play("waitall\npress VOLUP\nwaitlog settings_saved\n")
@@ -5199,6 +5199,95 @@ class TestEmulators(SwitcherBase):
             out = self.play(self.FRESH)
             self.assertRegex(out, r"game_launch system=%s core=\S+/%s rom=" % (key, core))
             self.assertTrue(os.path.exists(os.path.join(self.games, "States", states, "G.state.auto")))
+
+    def options(self, name):
+        return os.path.join(self.games, "PaperPlane", f"core-options-{name}.cfg")
+
+    def test_the_options_of_a_systems_other_emulator(self):
+        """Nintendo 64 on a card from before: Mupen64Plus-Next gets a file of its own with what it needs. The changes made for
+        ParaLLEl N64 stay, and are only that core's; so do the ones made for Mupen64Plus-Next."""
+        shutil.rmtree(os.path.join(self.games, "Roms"))
+        touch(os.path.join(self.games, "Roms", "n64", "G.z64"), b"rom")
+        mine = b'parallel-n64-gfxplugin = "glide64"\n'
+        touch(self.options("N64"), mine)
+        for word, core, name in (("mupen", "mupen64plus_next", "N64-mupen"), ("parallel", "parallel_n64", "N64"), ("mupen", "mupen64plus_next", "N64-mupen")):
+            settings_file(self.games, f"n64_emulator={word}\n")
+            self.assertRegex(self.play(self.FRESH), r"game_launch system=N64 core=\S+/%s_libretro.so rom=" % core)
+            with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
+                self.assertIn(f'core_options_path = "{self.options(name)}"\n', fh.read())
+            self.assertEqual(self.text(self.options("N64")), mine)
+            now = self.text(self.options("N64-mupen"))
+            self.assertIn(b'mupen64plus-EnableNativeResFactor = "1"\n', now)
+            self.assertNotIn(b"parallel-n64", now)
+            touch(self.options("N64-mupen"), now.replace(b'pak1 = "memory"', b'pak1 = "rumble"'))
+        self.assertIn(b'mupen64plus-pak1 = "rumble"\n', self.text(self.options("N64-mupen")))
+
+    def test_amiga_and_nintendo_ds(self):
+        """Each emulator's core, options and states, one folder of saves. The Nintendo DS's screens are laid out for this
+        device's screen, whatever a card from another says; the layout chosen in the game stays."""
+        shutil.rmtree(os.path.join(self.games, "Roms"))
+        for key, name, word, core, folder, opts, line in (
+                ("AMIGA", "G.adf", "puae2021", "puae2021", "PUAE 2021", "AMIGA", b'puae_floppy_write_redirect = "enabled"\n'),
+                ("AMIGA", "G.adf", "arqm68k", "arq_m68k", "arqM68K", "AMIGA-arqm68k", b'arq_m68k_left_stick_dpad = "disabled"\n'),
+                ("AMIGA", "G.hdf", "arqm68k", "puae2021", "PUAE 2021", "AMIGA", b"puae_"),
+                ("NDS", "G.nds", "dsperate", "dsperate", "DSperate", "NDS", b'dsperate_layout = "large-small"\ndsperate_shape = "4:3"\n'),
+                ("NDS", "G.nds", "arqnds", "arq_nds", "arqNDS", "NDS-arqnds", b'arq_nds_layout = "large-small"\narq_nds_shape = "4:3"\n')):
+            with self.subTest(name=name, word=word):
+                shutil.rmtree(os.path.join(self.games, "Roms"), True)
+                rom = os.path.join(self.games, "Roms", folder_of(key), name)
+                touch(rom, b"rom")
+                settings_file(self.games, f"{key.lower()}_emulator={word}\n")
+                self.assertRegex(self.play(self.FRESH), r"game_launch system=%s core=\S+/%s_libretro.so rom=" % (key, core))
+                state = os.path.join(self.games, "States", folder_of(key), folder, "G.state.auto")
+                self.assertEqual(self.entries()[0]["state"], state)
+                with open(os.path.join(self.run_dir, "retroarch-runtime.cfg")) as fh:
+                    cfg = fh.read()
+                self.assertIn(f'core_options_path = "{self.options(opts)}"\n', cfg)
+                self.assertIn(f'savefile_directory = "{self.games}/Saves/{folder_of(key)}"\n', cfg)
+                self.assertIn(line, self.text(self.options(opts)))
+                self.play()
+                self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), state)
+        for opts, core in (("NDS", b"dsperate"), ("NDS-arqnds", b"arq_nds")):
+            settings_file(self.games, "nds_emulator=%s\n" % ("dsperate" if opts == "NDS" else "arqnds"))
+            touch(self.options(opts), core + b'_shape = "1:1"\n' + core + b'_layout = "stacked"\n')
+            self.play(self.FRESH)
+            self.assertEqual(self.text(self.options(opts)), core + b'_layout = "stacked"\n' + core + b'_shape = "4:3"\n')
+
+    def test_an_image_without_the_first_emulators(self):
+        """As one without the non-commercial cores: the next emulator starts the games, and the page has no such system."""
+        for core in ("parallel_n64_libretro.so", "puae2021_libretro.so"):
+            os.remove(os.path.join(self.cores, core))
+        self.assertEqual(settings_rows(self.play("waitall\npress START\nwaitlog host settings_rows\n"))[-3:], ["emulator-gba", "emulator-snes", "emulator-nds"])
+        for key, name, core in (("N64", "G.z64", "mupen64plus_next"), ("AMIGA", "G.adf", "arq_m68k")):
+            shutil.rmtree(os.path.join(self.games, "Roms"))
+            touch(os.path.join(self.games, "Roms", folder_of(key), name), b"rom")
+            out = self.play(self.FRESH)
+            self.assertRegex(out, r"game_launch system=%s core=\S+/%s_libretro.so rom=" % (key, core))
+            self.assertNotIn("host banner", out)
+            self.play()
+            self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), self.entries()[0]["state"])
+        shutil.rmtree(os.path.join(self.games, "Roms"))
+        touch(os.path.join(self.games, "Roms", "amiga", "Disk.hdf"), b"rom")
+        self.assertIn("game_no_core system=AMIGA core=puae2021_libretro.so\n", self.play("waitall\npress A\nwait\npress A\nwait\n"))
+
+    def test_a_game_on_several_disks(self):
+        """The list and the count have the .m3u alone. A disk that Recent games knows, and one found by its state, still start."""
+        shutil.rmtree(os.path.join(self.games, "Roms"))
+        psx = os.path.join(self.games, "Roms", "psx")
+        disk, m3u = os.path.join(psx, "Game (Disc 1).chd"), os.path.join(psx, "Game.m3u")
+        for name in ("Game (Disc 1).chd", "Game (Disc 2).chd", "Alone.chd"):
+            touch(os.path.join(psx, name), b"rom")
+        self.assertIn(" items=3 ", self.play("waitall\npress A\nwait\npress DOWN\npress Y\nwaitlog menu_back\n"))
+        self.assertEqual(self.entries()[0]["game"], disk)
+        touch(m3u, b"Game (Disc 1).chd\r\nGame (Disc 2).chd\r\n")
+        out = self.play(self.RECENT + "press A\nwaitlog menu_back\n")
+        self.assertIn(" items=2 ", out)
+        self.assertIn(disk, self.ra_args())
+        self.assertEqual(self.ra_env().get("PP_RESUME_LOAD"), self.entries()[0]["state"])
+        self.play("waitall\npress A\nwait\npress DOWN\npress DOWN\npress A\nwaitlog menu_back\n")  # round to the first: Alone, Game
+        self.play("waitall\npress A\nwait\npress DOWN\npress A\nwaitlog menu_back\n")
+        self.assertIn(m3u, self.ra_args())
+        self.assertEqual([e["game"] for e in self.entries()], [m3u, os.path.join(psx, "Alone.chd"), disk])
 
     def test_a_resumes_in_the_core_that_wrote_the_exit_save_y_starts_in_the_chosen_one(self):
         cores = ["gpsp", "mgba", "arqgba"]
@@ -7219,7 +7308,7 @@ V4_SETTINGS = ["tab-general", "volume", "brightness", "time", "power", "button-s
                "tab-apps", "files", "[xfer]", "ra-menu", "ra-reset", "input-test",
                "page-power", "screen-off", "sleep-after", "auto-off", "power-button",
                "page-time", "clock", "time-zone", "[time-auto]", "language",
-               "page-emulators", "emulator-gba", "emulator-snes"]
+               "page-emulators", "emulator-gba", "emulator-snes", "emulator-n64", "emulator-amiga", "emulator-nds"]
 
 
 def to_setting(rows, name):
@@ -10467,7 +10556,7 @@ class TestSystemLists(unittest.TestCase):
         after WonderSwan Color, Arcade and Neo Geo with one core, Ports (no core) last."""
         rk = self.sl.chip_systems("rk3326")
         self.assertEqual(rk, ["GBA", "GBC", "GB", "SGB", "NES", "SNES", "N64", "MD", "SMS", "GG", "SG1000", "SEGACD",
-                              "32X", "DC", "PS", "PSP", "PCE", "ARCADE", "NEOGEO", "NGP", "NGPC", "WSC", "WS", "SUPA", "A2600", "LYNX",
+                              "32X", "DC", "PS", "PSP", "PCE", "AMIGA", "NDS", "ARCADE", "NEOGEO", "NGP", "NGPC", "WSC", "WS", "SUPA", "A2600", "LYNX",
                               "PKM", "PICO8", "PORTS"])
         cores = dict(self.sl.system_cores())
         self.assertEqual((cores["WS"], cores["SUPA"]), (cores["WSC"], "potator_libretro.so"))
@@ -11726,7 +11815,7 @@ class TestSubmenus(SettingsCase):
         self.assertEqual(rows[rows.index("page-power") + 1:rows.index("page-time")],
                          ["screen-off", "sleep-after", "auto-off", "power-button"])
         self.assertEqual(rows[rows.index("page-time") + 1:rows.index("page-emulators")], ["clock", "time-zone", "language"])
-        self.assertEqual(rows[rows.index("page-emulators") + 1:], ["emulator-gba", "emulator-snes"])
+        self.assertEqual(rows[rows.index("page-emulators") + 1:], ["emulator-gba", "emulator-snes", "emulator-n64", "emulator-amiga", "emulator-nds"])
 
     def test_b_and_start_go_back_to_the_row_and_the_shoulders_do_nothing(self):
         for page in ("power", "time", "emulators"):

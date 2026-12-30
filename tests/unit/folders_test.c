@@ -27,7 +27,8 @@ void test_folder_names(void)
 		{ "genesis", "MD" }, { "megadrivejp", "MD" }, { "megacd", "SEGACD" }, { "famicom", "NES" }, { "sfc", "SNES" },
 		{ "snesna", "SNES" }, { "tg16", "PCE" }, { "tg-cd", "PCE" }, { "mark3", "SMS" }, { "sega32xna", "32X" }, { "cps2", "ARCADE" },
 		/* knulli's */
-		{ "sg1000", "SG1000" }, { "lynx", "LYNX" }, { "wswan", "WS" }, { "wswanc", "WSC" }, { "pcenginecd", "PCE" }, { "fbneo", "ARCADE" },
+		{ "sg1000", "SG1000" }, { "lynx", "LYNX" }, { "wswan", "WS" }, { "wswanc", "WSC" }, { "pcenginecd", "PCE" }, { "amiga1200", "AMIGA" }, { "amigacd32", "AMIGA" }, { "Commodore Amiga", "AMIGA" }, { "NDS", "NDS" },
+		{ "Nintendo DS", "NDS" }, { "Nintendo DS (NDS)", "NDS" }, { "fbneo", "ARCADE" },
 		/* muOS's, as it reads them */
 		{ "Game Boy Advance", "GBA" }, { "game-boy_color", "GBC" }, { "Super Nintendo", "SNES" }, { "PlayStation", "PS" },
 		{ "Nintendo 64", "N64" }, { "Sega Mega Drive", "MD" }, { "Neo Geo Pocket Color", "NGPC" },

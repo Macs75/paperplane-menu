@@ -929,10 +929,10 @@ for _f in ("0.05", "0.2"):
 
 @scene("cart-new-carts")
 def _cart_new_carts(c):
-    """Neo Geo, Atari 2600 and Atari Lynx in Flip: their covers, their sides."""
+    """Amiga, Nintendo DS, Neo Geo, Atari 2600 and Atari Lynx in Flip: their covers, their sides."""
     flip_sheet_card(c)
     script, at = THEME_OPEN, None
-    for system in ("NEOGEO", "A2600", "LYNX"):
+    for system in ("AMIGA", "NDS", "NEOGEO", "A2600", "LYNX"):
         script += cart_open(c, system, at) + "press RIGHT\n" * 4 + "waitshelf\nsnap " + system.lower() + "\npress B\nwaittheme\n"
         at = system
     return script + "quit\n"
@@ -2019,8 +2019,8 @@ def _emulators(c):
     write(os.path.join(c.tmp, "psp", "PPSSPPSDL"), "")
     os.chmod(os.path.join(c.tmp, "psp", "PPSSPPSDL"), 0o755)
     return (OPEN + c.settings_row("emulators") + "snap row\npress A\nsnap page\npress A\nsnap gba\npress DOWN\npress A\nsnap gba-taken\n"
-            "press DOWN\npress A\nsnap snes\npress B\npress DOWN\npress RIGHT\nsnap psp-right\npress A\nsnap psp\npress B\npress B\n"
-            "snap closed\nquit\n")
+            "press DOWN\npress A\nsnap snes\npress B\npress DOWN\npress A\nsnap n64\npress B\npress DOWN\npress RIGHT\nsnap psp-right\n"
+            "press A\nsnap psp\npress B\npress DOWN\npress DOWN\npress A\nsnap nds\npress B\npress B\nsnap closed\nquit\n")
 
 
 @scene("settings-themes")

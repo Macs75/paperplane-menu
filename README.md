@@ -42,7 +42,7 @@ on every PaperPlane device: it detects the chip at start-up, and Settings shows 
 | Resume into game; RetroArch's menu with F+X | In a game |
 | Hotkeys: save and load state, fast forward, state slot, FPS, Switch game, D-pad as stick | Settings > Hotkeys |
 | Recent games: the last 20 games, resumed where they were left | Fn/Menu on the main screen or a game list; Fn/Menu+Select in a game |
-| A choice of emulators for Game Boy Advance, Super Nintendo and PSP | Settings > General > Emulators |
+| A choice of emulators for Game Boy Advance, Super Nintendo, Nintendo 64, PSP, Amiga and Nintendo DS | Settings > General > Emulators |
 | File manager, Wi-Fi, SSH, file transfer, input test | Settings |
 | Screen off, sleep and power off delays, the Power button | Settings > General > Power management |
 | Clock, time zone, language | Settings > General > Time & language |
@@ -162,5 +162,5 @@ The full tier needs the five settings above. Run it on its own, not beside a bui
 The menu is licensed under GPL-3.0-or-later; see `LICENSE`. Third-party components, including RetroArch and the cores,
 are listed in `THIRD_PARTY.md`. PaperPlane's kernel patches, device trees and U-Boot changes stay under GPL-2.0, and its
 patches to other projects follow those projects' licences (PaperPlane's README). The Snes9x, PicoDrive, FinalBurn
-Neo and ParaLLEl N64 cores and the Art Book Next theme are for non-commercial use only;
+Neo, ParaLLEl N64 and PUAE 2021 cores and the Art Book Next theme are for non-commercial use only;
 `PP_NONCOMMERCIAL=0 sh scripts/frontend.sh build quick` builds without them.

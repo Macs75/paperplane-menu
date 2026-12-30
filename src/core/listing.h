@@ -59,6 +59,11 @@ int pp_name_visible(const char *name, int is_dir, const char *const *exts);
 /* A libretro core's own name, any case: RetroArch can keep saves in a folder of that name beside the games. Such a
  * folder is in no list while it holds no game. */
 int pp_core_folder(const char *name);
+/* The files the .m3u at path names, as they are from its folder: strings one after another, *len bytes in all. Freed by the
+ * caller; NULL for no .m3u. */
+char *pp_playlist_names(const char *path, size_t *len);
+/* Where exts has m3u: the files an .m3u beside them names, its game's disks, are left out, and a folder that holds nothing
+ * else. */
 /* Reads path. progress may be NULL. pause_check, if set, runs between entries and may block.
  * Returns 0, or -1 with errno set and nothing kept. */
 int pp_list_dir(const char *path, const char *const *exts, struct pp_listing *out,

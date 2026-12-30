@@ -6,11 +6,13 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "listing.h"
 #include "setnames.h"
@@ -64,10 +66,10 @@ int pp_name_visible(const char *name, int is_dir, const char *const *exts)
 int pp_core_folder(const char *name)
 {
 	static const char *const names[] = {
-		"armGBA", "arqGBA", "arqSNES", "Beetle GBA", "Beetle Lynx", "Beetle NeoPop", "Beetle PCE", "Beetle PCE Fast", "Beetle PSX", "Beetle PSX HW",
-		"Beetle Supafaust", "Beetle SuperGrafx", "Beetle WonderSwan", "fake-08", "FCEUmm", "FinalBurn Neo", "Flycast", "Gambatte",
-		"Gearsystem", "Genesis Plus GX", "gpSP", "Handy", "mGBA", "Mupen64Plus-Next", "Nestopia", "ParaLLEl N64", "PCSX-ReARMed",
-		"PicoDrive", "PokeMini", "Potator", "PPSSPP", "QuickNES", "RACE", "SameBoy", "SMS Plus GX", "Snes9x", "Snes9x 2002",
+		"armGBA", "arqGBA", "arqM68K", "arqNDS", "arqSNES", "Beetle GBA", "Beetle Lynx", "Beetle NeoPop", "Beetle PCE", "Beetle PCE Fast", "Beetle PSX", "Beetle PSX HW",
+		"Beetle Supafaust", "Beetle SuperGrafx", "Beetle WonderSwan", "DeSmuME", "DeSmuME 2015", "DSperate", "fake-08", "FCEUmm", "FinalBurn Neo", "Flycast", "Gambatte",
+		"Gearsystem", "Genesis Plus GX", "gpSP", "Handy", "melonDS", "melonDS DS", "mGBA", "Mupen64Plus-Next", "Nestopia", "ParaLLEl N64", "PCSX-ReARMed",
+		"PicoDrive", "PokeMini", "Potator", "PPSSPP", "PUAE", "PUAE 2021", "QuickNES", "RACE", "SameBoy", "SMS Plus GX", "Snes9x", "Snes9x 2002",
 		"Snes9x 2005", "Snes9x 2005 Plus", "Snes9x 2010", "Stella", "Stella 2014", "SwanStation", "VBA Next", "VBA-M",
 	};
 	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -174,7 +176,153 @@ struct growing {
 	struct pp_listing l;
 	size_t item_cap, pool_cap, pool_used;
 	unsigned seen;
+	int (*stop)(void); /* or NULL: when it says 1 the rest of the folder is left */
 };
+
+/* ---- the disks an .m3u names ---- */
+
+#define PLAYLIST "m3u"
+#define PLAYLIST_MAX 16384 /* a longer one is cut there */
+
+static int is_playlist(const char *name)
+{
+	const char *e = ext_of(name);
+	return e && !strcasecmp(e, PLAYLIST);
+}
+
+/* The files a folder's playlists name, as they are from that folder. */
+struct disks {
+	char *text; /* the playlists one after another, each line a string */
+	size_t len, cap;
+	char **name;
+	size_t n, n_cap;
+};
+
+static int name_cmp(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
+
+static int named(const struct disks *k, const char *name) { return k->n && bsearch(&name, k->name, k->n, sizeof *k->name, name_cmp) != NULL; }
+
+static int folder_cmp(const void *key, const void *name)
+{
+	const char *dir = key, *s = *(char *const *)name;
+	const size_t n = strlen(dir);
+	const int c = strncasecmp(dir, s, n);
+	return c ? c : '/' - (unsigned char)s[n];
+}
+
+/* 1 when one of them is in the folder dir. */
+static int named_in(const struct disks *k, const char *dir) { return k->n && bsearch(dir, k->name, k->n, sizeof *k->name, folder_cmp) != NULL; }
+
+/* The files that the playlist name, in the folder path (open as in), names. 0, or -1: no memory. */
+static int read_playlist(struct disks *k, int in, const char *path, const char *name)
+{
+	if (k->cap - k->len < PLAYLIST_MAX + 1) {
+		char *t = realloc(k->text, k->cap + 4 * PLAYLIST_MAX);
+		if (!t) return -1;
+		k->text = t;
+		k->cap += 4 * PLAYLIST_MAX;
+	}
+	const int fd = openat(in, name, O_RDONLY | O_CLOEXEC);
+	if (fd < 0) return 0;
+	char *const b = k->text + k->len;
+	ssize_t got;
+	size_t n = 0;
+	while (n < PLAYLIST_MAX && (got = read(fd, b + n, PLAYLIST_MAX - n)) > 0) n += (size_t)got;
+	close(fd);
+	b[n] = 0;
+	const size_t top = strlen(path);
+	size_t kept = 0; /* the names moved together, so that the next playlist has the room */
+	for (char *line = b, *next; line < b + n; line = next) {
+		size_t len = strcspn(line, "\r\n");
+		next = line + len + 1;
+		if (line == b && !strncmp(line, "\xef\xbb\xbf", 3)) { line += 3; len -= 3; }
+		line[len] = 0;
+		line[strcspn(line, "|")] = 0; /* a label for the disk */
+		for (char *c = line; (c = strchr(c, '\\')); ) *c = '/';
+		if (!strncmp(line, path, top) && line[top] == '/') line += top + 1;
+		while (!strncmp(line, "./", 2)) line += 2;
+		len = strlen(line);
+		while (len && (line[len - 1] == ' ' || line[len - 1] == '\t')) line[--len] = 0;
+		if (!len || *line == '#' || *line == '/' || is_playlist(line)) continue;
+		memmove(b + kept, line, len + 1);
+		kept += len + 1;
+	}
+	k->len += kept;
+	return 0;
+}
+
+char *pp_playlist_names(const char *path, size_t *len)
+{
+	struct disks k = { 0 };
+	char dir[4096];
+	const char *name = strrchr(path, '/');
+	*len = 0;
+	if (!name || !is_playlist(name + 1) || snprintf(dir, sizeof dir, "%.*s", (int)(name - path), path) >= (int)sizeof dir) return NULL;
+	if (read_playlist(&k, AT_FDCWD, dir, path) == 0) *len = k.len;
+	return k.text;
+}
+
+/* The names in order, once all are read: the text no longer moves. */
+static int sort_names(struct disks *k)
+{
+	for (size_t at = 0; at < k->len; at += strlen(k->text + at) + 1) {
+		if (k->n == k->n_cap) {
+			k->n_cap = k->n_cap ? k->n_cap * 2 : 64;
+			char **t = realloc(k->name, k->n_cap * sizeof *t);
+			if (!t) return -1;
+			k->name = t;
+		}
+		k->name[k->n++] = k->text + at;
+	}
+	qsort(k->name, k->n, sizeof *k->name, name_cmp);
+	return 0;
+}
+
+/* 1 when the folder rel (from path) has nothing to show but disks the playlists name. */
+static int only_disks(const struct disks *k, const char *path, const char *rel, const char *const *exts, int depth)
+{
+	char dir[4096], in[1024];
+	struct dirent *e;
+	int only = 1;
+	if (depth > PP_COUNT_DEPTH_MAX || snprintf(dir, sizeof dir, "%s/%s", path, rel) >= (int)sizeof dir) return 0;
+	DIR *d = opendir(dir);
+	if (!d) return 0;
+	while (only && (e = readdir(d))) {
+		const int is_dir = entry_is_dir(d, e);
+		if (!entry_visible(dir, e->d_name, is_dir, exts)) continue;
+		if (snprintf(in, sizeof in, "%s/%s", rel, e->d_name) >= (int)sizeof in) only = 0;
+		else only = is_dir ? only_disks(k, path, in, exts, depth + 1) : named(k, in);
+	}
+	closedir(d);
+	return only;
+}
+
+/* The items from first on, those of the folder path (open as in), without the disks its playlists name and the folders
+ * that hold nothing else. With no memory for it the disks stay in the list. */
+static void hide_disks(struct growing *g, size_t first, const char *path, int in, const char *const *exts, void (*pause_check)(void))
+{
+	struct pp_listing *l = &g->l;
+	struct disks k = { 0 };
+	int ok = 1;
+	for (size_t i = first; ok && i < l->count; i++) {
+		const char *name = l->pool + l->items[i].off;
+		if (l->items[i].is_dir || !is_playlist(name)) continue;
+		if (pause_check) pause_check();
+		if (g->stop && g->stop()) break;
+		ok = read_playlist(&k, in, path, name) == 0;
+	}
+	if (ok && k.len && sort_names(&k) == 0) {
+		size_t kept = first;
+		for (size_t i = first; i < l->count; i++) {
+			const char *name = l->pool + l->items[i].off;
+			if (l->items[i].is_dir ? named_in(&k, name) && only_disks(&k, path, name, exts, 1) : named(&k, name)) continue;
+			l->items[kept++] = l->items[i];
+		}
+		l->count = kept;
+	}
+	free(k.name);
+	free(k.text);
+}
 
 /* One folder more. 0, or -1 with errno set: ENOMEM, or why it cannot be read. */
 static int add_dir(struct growing *g, const char *path, int src, const char *const *exts, atomic_uint *progress,
@@ -186,8 +334,12 @@ static int add_dir(struct growing *g, const char *path, int src, const char *con
 	struct dirent *e;
 	int ports = exts && exts[0] && !strcmp(exts[0], PP_EXT_NO_DIRS);
 	int sets = pp_exts_sets(exts) && pp_set_names(), splore = exts_have(exts, PP_EXT_SPLORE);
+	const int playlists = exts_have(exts, PLAYLIST);
+	const size_t first = l->count;
+	size_t lists = 0;
 	while ((e = readdir(d))) {
 		if ((++g->seen & 0xFF) == 0 && pause_check) pause_check();
+		if (g->stop && (g->seen & 0x3F) == 0 && g->stop()) break;
 		int is_dir = entry_is_dir(d, e);
 		if (is_dir) { /* no extra read: it is in this stream */
 			l->src_media[src] |= (unsigned short)pp_media_dir_kind(e->d_name);
@@ -231,8 +383,10 @@ static int add_dir(struct growing *g, const char *path, int src, const char *con
 			l->pool[it->name + named] = 0;
 		}
 		g->pool_used += need;
+		if (playlists && !is_dir && is_playlist(e->d_name)) lists++;
 		if (progress && (l->count & 0xFF) == 0) atomic_store(progress, (unsigned)l->count);
 	}
+	if (lists && l->count - first > lists) hide_disks(g, first, path, dirfd(d), exts, pause_check);
 	closedir(d);
 	l->media_dirs |= l->src_media[src];
 	return 0;
@@ -291,12 +445,46 @@ int pp_dir_has_visible(const char *path, const char *const *exts)
 	return found;
 }
 
+static int count_in(char *path, size_t len, size_t cap, const char *const *exts, int depth, int (*stop)(void),
+                    unsigned *games, unsigned *folders);
+
+/* count_in where a playlist may hide files: the folder's list first. */
+static int count_listed(char *path, size_t len, size_t cap, const char *const *exts, int depth, int (*stop)(void),
+                        unsigned *games, unsigned *folders)
+{
+	struct growing g;
+	int rc = 0;
+	memset(&g, 0, sizeof g);
+	g.stop = stop;
+	if (add_dir(&g, path, 0, exts, NULL, NULL) < 0) {
+		pp_listing_free(&g.l);
+		return -1;
+	}
+	(*folders)++;
+	for (size_t i = 0; !rc && i < g.l.count; i++) {
+		const char *name = g.l.pool + g.l.items[i].off;
+		const size_t n = strlen(name);
+		if (!g.l.items[i].is_dir) {
+			(*games)++;
+			continue;
+		}
+		if (len + 1 + n + 1 > cap) continue;
+		path[len] = '/';
+		memcpy(path + len + 1, name, n + 1);
+		rc = count_in(path, len + 1 + n, cap, exts, depth + 1, stop, games, folders) > 0;
+		path[len] = 0;
+	}
+	pp_listing_free(&g.l);
+	return rc || (stop && stop());
+}
+
 /* pp_count_games in path[0..len), one buffer for every depth: a folder's name is added after len and
  * cut off again. */
 static int count_in(char *path, size_t len, size_t cap, const char *const *exts, int depth, int (*stop)(void),
                     unsigned *games, unsigned *folders)
 {
 	if (depth > PP_COUNT_DEPTH_MAX) return 0;
+	if (exts_have(exts, PLAYLIST)) return count_listed(path, len, cap, exts, depth, stop, games, folders);
 	DIR *d = opendir(path);
 	if (!d) return -1;
 	(*folders)++;

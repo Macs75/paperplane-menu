@@ -1171,6 +1171,18 @@ class Converter(unittest.TestCase):
         self.assertEqual([k for k in e if e[k]["COLOURS"] or e[k]["PROFILE"]], ["ARCADE"])
         self.assertEqual(values(items["values"])[0]["THM_USES"], 3)
 
+    def test_cart_pictures(self):
+        """Cart's systems with a picture of their own: each frame is built, and only a part that reaches over the cover
+        is an overlay, which the menu keeps as a second picture of the frame's size."""
+        out = os.path.join(self.tmp, "cart-pictures-out")
+        code, report, _err = convert(os.path.join(ROOT, "themes", "cart"), out, sizes=["640x480"])
+        self.assertEqual(code, 0, report)
+        self.assertNotRegex(report, r"warning: .*(AMIGA|NDS)\.(?!png)")
+        items = read_pack(os.path.join(out, "640x480.pack"))
+        _v, e = shelf(items["shelf"])
+        self.assertEqual([(k, e[k]["frame"], e[k]["FLAGS"] & 16) for k in ("AMIGA", "NDS")], [("AMIGA", "AMIGA", 0), ("NDS", "NDS", 16)])
+        self.assertEqual([n for n in items if n.startswith("overlay/")], ["overlay/PSP/sel", "overlay/ARCADE/sel", "overlay/NEOGEO/sel"])
+
     def test_no_shelf_item_without_the_shelf(self):
         """Shelf keys in a list-preview theme: taken without a warning, but no "shelf" item and no Shelf pictures."""
         d = source("shelf", os.path.join(self.tmp, "shelf-unused-src"))
@@ -1196,7 +1208,7 @@ class Converter(unittest.TestCase):
         for text in ("background.picture.XYZ: no such system (ignored)", "background.picture._settings: no such system (ignored)",
                      "home.background.picture._default: no such system (ignored)",
                      "background.picture.PS: picture art/bg/missing.png missing (not used)",
-                     "warning: background.system: no picture for: GBC, SGB, N64, SMS, GG, SG1000, SEGACD, 32X, DC, PS, PSP, PCE, ARCADE, "
+                     "warning: background.system: no picture for: GBC, SGB, N64, SMS, GG, SG1000, SEGACD, 32X, DC, PS, PSP, PCE, AMIGA, NDS, ARCADE, "
                      "NEOGEO, NGP, NGPC, WSC, WS, SUPA, A2600, LYNX, PKM, PICO8, PORTS (the theme's background is used)",
                      "warning: background.system at 720x480: no picture for: GBC, SGB, SNES, N64, MD,",
                      "warning: home.background.system: no picture for: GBC, GB, SGB, NES, N64, MD,"):

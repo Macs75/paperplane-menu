@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from systems_list import chip_systems, system_ext, system_folders  # noqa: E402
 
 FOLDERS, EXT = system_folders(), system_ext()
-KEYS = chip_systems("h700")
+KEYS = [k for k in chip_systems("h700") if k not in ("AMIGA", "NDS")]  # what 0.1.0 had
 MOVED = [k for k in KEYS if k.lower() != FOLDERS[k]]
 SOURCES = ["tests/names_rename_check.c"] + ["src/features/%s.c" % n for n in (
     "names_rename", "gamescard", "port_mounts", "resume", "saves_layout", "save_note", "psp_disc")] + [

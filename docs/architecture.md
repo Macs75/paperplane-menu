@@ -226,6 +226,11 @@ Some systems have more than one emulator (`g_rows` in `src/core/emulators.c`): S
 them, the first is the default. A game starts in the one chosen there (`src/features/emu_pick.h`), or in the first that
 takes its type of file; a state resumes in the one that wrote it.
 
+A core's options are in `PaperPlane/core-options.cfg` with all the others, unless its system's row or its emulator's has
+some: then in a file of its own, `core-options-<key>.cfg` or `core-options-<key>-<emulator>.cfg`, written with those the
+first time and RetroArch's from then on (`core_options_file()` in `src/core/main.c`). A line that must stay is put back at
+every launch (`pp_system_kept_option()`).
+
 In-game saves are in `Saves/<system>/`, one for all of a system's cores. States are in `States/<system>/<core>/`, by the
 core's own name, as no core loads another's. Up to 0.2.0 they were in `States/<system>/` itself, with one core for each
 system: `names_rename.c` moves those into that core's folder (`g_cores` names it, whatever the default is now), under the
@@ -245,6 +250,9 @@ To add a system:
 6. Its lines and its BIOS files in `frontend/templates/games-readme.txt.in`, and `THIRD_PARTY.md`.
 7. The tests that name every system: `tests/tourlib.py`, `tests/test_menu.py`, `tests/make_test_roms.py`,
    `tests/smoke_cores.sh`; then the layout references ([testing.md](testing.md#layout-references)).
+
+An `.m3u` stands for its game: the disks it names, and a folder that holds nothing else, are left out of the lists, the
+counts and what is made from them (`src/core/listing.c`). Files shows them, and one that Recent games knows still starts.
 
 An arcade game's file is named after its set (`sf2.zip`), and its core finds it by that name only. Arcade and Neo Geo
 show the game's name instead, from the list that comes with the core (`src/core/setnames.h`, `PP_EXT_SETS` in their

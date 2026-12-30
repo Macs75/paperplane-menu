@@ -711,7 +711,8 @@ void test_settings_emulators(void)
 			CHECK_EQ(pp_setting_choice(&s, id), i);
 			pp_setting_value(&s, id, v, sizeof v); CHECK_STR(v, e->name);
 			int len = pp_settings_format(&s, buf, sizeof buf);
-			snprintf(line, sizeof line, "\n%s_emulator=%s\n", !strcmp(system, "GBA") ? "gba" : !strcmp(system, "PSP") ? "psp" : "snes", e->word);
+			static const char *const lower[] = { "gba", "snes", "n64", "psp", "amiga", "nds" };
+			snprintf(line, sizeof line, "\n%s_emulator=%s\n", lower[k], e->word);
 			CHECK(len > 0 && strstr(buf, line));
 			pp_settings_defaults(&t);
 			pp_settings_parse(&t, buf, (size_t)len);
@@ -728,9 +729,9 @@ void test_settings_emulators(void)
 	}
 	CHECK_STR(pp_settings_emulator(&s, "SGB"), "");
 	parse(&s, "psp_emulator=retroarch\n"); /* every file of a version from before has the line */
-	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
+	pp_setting_value(&s, SET_EMULATOR + 3, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
 	parse(&s, "psp_emulator=standalone\n");
-	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP");
+	pp_setting_value(&s, SET_EMULATOR + 3, v, sizeof v); CHECK_STR(v, "PPSSPP");
 	/* A word of another version's: the default, and it stays in the file. Not a word: left as it was. */
 	parse(&s, "gba_emulator=newcore-2\nsnes_emulator=arqsnes\nsnes_emulator=\nsnes_emulator=a b\nsnes_emulator=waytoolongtobeaword\n");
 	pp_setting_value(&s, SET_EMULATOR, v, sizeof v); CHECK_STR(v, "mGBA");
@@ -743,8 +744,8 @@ void test_settings_emulators(void)
 	pp_setting_value(&s, SET_EMULATOR + 1, v, sizeof v); CHECK_STR(v, "arqSNES");
 	CHECK(pp_setting_step(&s, SET_EMULATOR + 1, 1));
 	CHECK_STR(pp_settings_emulator(&s, "SNES"), "snes9x");
-	CHECK_EQ(pp_setting_choices(&s, SET_EMULATOR + 2), 1);
-	pp_setting_value(&s, SET_EMULATOR + 2, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
+	CHECK_EQ(pp_setting_choices(&s, SET_EMULATOR + 3), 1);
+	pp_setting_value(&s, SET_EMULATOR + 3, v, sizeof v); CHECK_STR(v, "PPSSPP (RetroArch)");
 	CHECK_STR(pp_settings_emulator(&s, "PSP"), "standalone"); /* kept for an image with it */
 	pp_emu_look(every_one);
 }

@@ -78,6 +78,7 @@ int main(void)
 	test_systems();
 	test_folder_names();
 	test_folders_read();
+	test_listing_playlists();
 	test_scrape_json();
 	test_scrape_pick();
 	test_scrape_own();
