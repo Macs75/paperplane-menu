@@ -179,12 +179,12 @@ frame.PCE.picture = frames/pce.png
 frame.PCE.cover = 10 137 200 168
 # A disk held as it goes into the drive: the shutter down, the label the right way up.
 frame.AMIGA.picture = frames/amiga.png
-frame.AMIGA.cover = 36 19 256 176
+frame.AMIGA.cover = 36 6 257 194
 frame.AMIGA.label.radius = 5
 frame.NDS.picture = frames/nds.png
-frame.NDS.cover = 27 21 263 277
+frame.NDS.cover = 32 18 254 282
 frame.NDS.mask = frames/nds_mask.png
-frame.NDS.tint = 4c4a4f
+frame.NDS.tint = 48494c
 frame.NGP.picture = frames/ngp.png
 frame.NGP.cover = 30 57 239 123
 frame.NGP.tint = 3a3a3e
