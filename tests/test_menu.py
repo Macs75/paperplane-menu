@@ -4976,7 +4976,8 @@ class TestCardQuestion(CardSlot, Base):
     def test_pulled_in_the_middle_of_a_switch(self):
         """Its device goes before the menu hears of it: the switch comes first and does nothing, then the pull."""
         pull = self.program(self.pull_text(self.B))
-        out = self.go(self.row(self.B) + f"run {pull}\npress LEFT\nwaitlog games_card_change\ncard\nwaitlog games_card_change\nwaitall\nwait\n" +
+        turn = "sleep 0\n"  # ends the main loop's turn: the start's look at the slot, else still due, would see the pull first
+        out = self.go(self.row(self.B) + turn + f"run {pull}\npress LEFT\nwaitlog games_card_change\ncard\nwaitlog games_card_change\nwaitall\nwait\n" +
                       "press B\n" + self.PLAY, self.B)
         self.assertEqual(self.states(), ["system"])
         self.assertTrue(self.on_the_system_card())

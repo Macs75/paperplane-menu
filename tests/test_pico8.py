@@ -255,7 +255,7 @@ class TestInstall(Pico8):
                 drawn = "waittheme\n" if theme == "art-book-next" else "wait\n"
                 home = "wait\nwaitall\n" + drawn
                 env = {"PP_THEMES_DIR": THEMES}
-                self.ok(home + "snap fake08\n" + self.TO_ROW + "press A\npress A\nwaitlog files_lists renewed=\npress B\n" + drawn +
+                self.ok(home + "snap fake08\n" + self.TO_ROW + "press A\npress A\nwaitlog files_lists renewed=\npress B\n" + home +
                         "snap installed\nquit\n", env=env)
                 fake08, installed = self.frame("fake08"), self.frame("installed")
                 self.assertNotEqual(fake08, installed)
