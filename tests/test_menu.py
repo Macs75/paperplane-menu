@@ -9606,10 +9606,23 @@ class TestFiles(Base):
     def test_recent_games_hint_only_while_it_can_open(self):
         """The home footer's "F Recent" (Recent games' button, chip.h f_name) only with Recent games on."""
         self.go("waitall\nsnap systems\nquit\n")
-        self.assertTrue(self.footer_colours("systems", 40, 48))  # "F Recent"
+        self.assertTrue(self.footer_colours("systems", 30, 38))  # "F Recent"
         settings_file(self.games, "game_switcher=off\n")
         self.go("waitall\nsnap systems\nquit\n")
-        self.assertEqual(self.footer_colours("systems", 38, 52), set())  # "A Open    X Search    Start Settings" alone
+        self.assertEqual(self.footer_colours("systems", 26, 52), set())  # "X Search    Start Settings" alone
+
+    def test_home_hints_with_the_searchs_button(self):
+        """The home footer's hints with the search on X, on Select and Off: each button's columns in the accent, the
+        actions grey, nothing after "F Recent"."""
+        dim, blue = bgr(0x8A94A0), bgr(HINTS["blue"])
+        for button, line in (("x", "X Search    Start Settings    F Recent"), ("select", "Select Search    Start Settings    F Recent"),
+                             ("off", "Start Settings    F Recent")):
+            settings_file(self.games, f"accent=blue\nsearch_button={button}\n")
+            self.go("waitall\nsnap systems\nquit\n")
+            for m in re.finditer(r"(\S+) (\S+)", line):
+                self.assertEqual(self.footer_colours("systems", *m.span(1)), {blue}, (button, m.group()))
+                self.assertEqual(self.footer_colours("systems", *m.span(2)), {dim}, (button, m.group()))
+            self.assertEqual(self.footer_colours("systems", len(line), 57), set(), button)
 
     def test_footer_button_names_in_the_accent(self):
         """Button names in a lighter tint of the accent (theme.c: 4.5:1 or more on the footer bar),
@@ -9618,17 +9631,15 @@ class TestFiles(Base):
         settings_file(self.games, "accent=blue\n")
         self.go("waitall\nsnap systems\nquit\n")
         blue = bgr(HINTS["blue"])
-        # "A Open    X Search    Start Settings    F Recent": F, Recent games' button, as the V4 names it (chip.h f_name)
-        for c0, c1, want in ((0, 1, blue), (2, 6, dim), (10, 11, blue), (12, 18, dim), (22, 27, blue), (28, 36, dim),
-                             (40, 41, blue), (42, 48, dim)):
+        # "X Search    Start Settings    F Recent": F, Recent games' button, as the V4 names it (chip.h f_name)
+        for c0, c1, want in ((0, 1, blue), (2, 8, dim), (12, 17, blue), (18, 26, dim), (30, 31, blue), (32, 38, dim)):
             self.assertEqual(self.footer_colours("systems", c0, c1), {want}, (c0, c1))
         self.assertEqual(self.px("systems", 600, 52 + 5), bgr(ACCENTS["blue"]), "the highlight: the accent")
         self.keep("systems", "footer-00-blue-systems")
         settings_file(self.games, "accent=rose\n")
         self.go("waitall\nsnap systems\npress START\nsnap settings\nquit\n")
         rose = bgr(HINTS["rose"])
-        for c0, c1, want in ((0, 1, rose), (2, 6, dim), (10, 11, rose), (12, 18, dim), (22, 27, rose), (28, 36, dim),
-                             (40, 41, rose), (42, 48, dim)):
+        for c0, c1, want in ((0, 1, rose), (2, 8, dim), (12, 17, rose), (18, 26, dim), (30, 31, rose), (32, 38, dim)):
             self.assertEqual(self.footer_colours("systems", c0, c1), {want}, (c0, c1))
         # Settings: "Left/Right Change    B Back"
         for c0, c1, want in ((0, 10, rose), (11, 17, dim), (21, 22, rose), (23, 27, dim)):
@@ -12808,6 +12819,36 @@ class TestTheme(Base):
         with_blank = self.pixels("list")
         self.go(script)
         self.assertEqual(self.pixels("list"), with_blank)
+
+    def home_screen(self, settings, env=None):
+        """The home screen at rest with these settings."""
+        settings_file(self.games, settings)
+        self.go("waitall\nwaitbattery\nwaittheme\nsnap home\nquit\n", env=env)
+        with open(os.path.join(self.frames, "home.fb"), "rb") as fh:
+            return fh.read()
+
+    def test_a_themes_hint_line_leaves_recent_out_where_it_does_not_fit(self):
+        """At 720x720 Large, Art Book Next has no room for "Recientes" beside "Select Buscar" in Spanish: the line is the
+        one with Recent games off. In Normal, and in English, it has."""
+        def recent_shown(settings):
+            env = {"PP_FAKE_SIZE": "720x720", "PP_LANG_DIR": LANG_DIR}
+            return self.home_screen(settings, env) != self.home_screen(settings + "game_switcher=off\n", env)
+        line = "theme=art-book-next\nsearch_button=select\n"
+        self.assertFalse(recent_shown(line + "language=es\ntext_size=large\n"))
+        self.assertTrue(recent_shown(line + "language=es\n"))
+        self.assertTrue(recent_shown(line + "text_size=large\n"))
+
+    def test_the_chinese_hint_line_is_in_the_themes_font(self):
+        """Art Book Next's hint line in Chinese, with the search on X, on Select and Off: not the menu's own font, which a
+        pack without the Chinese glyphs gives."""
+        size = 20  # home.help.font_size at 720x540
+        name = b"font/cjk-%d\0" % size
+        no_font = self.bad_theme(lambda b: b.replace(name, name.replace(b"cjk", b"cjx"), 1))
+        for button in ("x", "select", "off"):
+            settings = f"theme=art-book-next\nlanguage=zh\nsearch_button={button}\n"
+            shown = [self.home_screen(settings, {"PP_THEMES_DIR": d, "PP_LANG_DIR": LANG_DIR, "PP_CJK_FONT": CJK_FONT})
+                     for d in (THEMES_DIR, no_font)]
+            self.assertNotEqual(*shown, button)
 
     @linux(LINUX_STACK)
     def test_a_bad_theme_file_gives_the_list(self):

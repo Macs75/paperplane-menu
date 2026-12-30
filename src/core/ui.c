@@ -188,11 +188,10 @@
 /* The same opened from Settings, and a setting's choices; and the footer of a row A opens them from. */
 #define CHOICE_HINTS N_("A Select    B Back")
 #define CHOICE_ROW_HINTS N_("A Open    Left/Right Change    B Back")
-/* The home footers: the systems page's, and with no systems (no games, no card) the one with Start alone, with the
- * text menu's hint only on a device whose F+Start opens it (its fact PP_CAP_TEXT_MENU, device_facts.h; never on the
- * first frame, whose footer is empty). Each ends with Recent games' button (home_hints). */
-#define HOME_HINTS N_("A Open    Start Settings")
-#define HOME_FIND_HINTS N_("A Open    %s Search    Start Settings") /* with the search's button (find_hints) */
+/* The home footers: the systems page's, with the search's button (find_hints) or without; and with no systems (no
+ * games, no card) the text menu's hint too on a device whose F+Start opens it (its fact PP_CAP_TEXT_MENU,
+ * device_facts.h; never on the first frame, whose footer is empty). Each ends with Recent games' button (home_hints). */
+#define HOME_FIND_HINTS N_("%s Search    Start Settings")
 #define START_HINTS N_("Start Settings")
 #define START_TEXT_MENU_HINTS N_("Start Settings    F+Start Text menu")
 /* Recent games' hint: the name printed on its button (chip.h f_name: "Menu", "F") and RECENT_HINT. */
@@ -310,7 +309,7 @@ static int layout_check(char *why, size_t whylen)
 	for (size_t i = 0; i < sizeof hints / sizeof hints[0]; i++)
 		PP_LAYOUT_RULE(pp_layout_hints_fit(pp_tr(hints[i])), "the hints do not fit the footer");
 	/* The home footers with Recent games' hint, as home_hints makes them. */
-	static const char *const home[] = { HOME_HINTS, START_HINTS, START_TEXT_MENU_HINTS };
+	static const char *const home[] = { START_HINTS, START_TEXT_MENU_HINTS };
 	for (size_t i = 0; i < sizeof home / sizeof home[0]; i++) {
 		char line[160];
 		snprintf(line, sizeof line, "%s    %s %s", pp_tr(home[i]), pp_chip->f_name, pp_tr(RECENT_HINT));
@@ -569,12 +568,20 @@ static int carousel_check(char *why, size_t whylen)
 	int n = 0;
 	for (int i = 0; i < pp_system_count && n < PP_MAX_SYSTEMS; i++) titles[n++] = pp_systems[i].title;
 	titles[n++] = T("Settings");
-	char line[160];
-	snprintf(line, sizeof line, "%s    %s %s", pp_tr(HOME_HINTS), pp_chip->f_name, pp_tr(RECENT_HINT));
-	const char *hints[] = { line };
+	/* The home's hint lines, and the same with Recent games' hint (cr_chrome.short_hints). */
+	enum { LINES = 3 };
+	char with_x[80], with_select[80], recent[LINES][160];
+	snprintf(with_x, sizeof with_x, pp_tr(HOME_FIND_HINTS), "X");
+	snprintf(with_select, sizeof with_select, pp_tr(HOME_FIND_HINTS), "Select");
+	const char *const hints[LINES] = { with_x, with_select, pp_tr(START_HINTS) }, *rhints[LINES];
+	for (int i = 0; i < LINES; i++) {
+		snprintf(recent[i], sizeof recent[i], "%s    %s %s", hints[i], pp_chip->f_name, pp_tr(RECENT_HINT));
+		rhints[i] = recent[i];
+	}
 	for (int i = 0; i < pp_theme_count(); i++)
 		if (!pp_theme_is_hangar(pp_theme_at(i)) &&
-		    cr_layout_check(pp_theme_dir(pp_theme_at(i)), pp_screen.w, pp_screen.h, g_check_large, titles, n, hints, 1, why, whylen))
+		    cr_layout_check(pp_theme_dir(pp_theme_at(i)), pp_screen.w, pp_screen.h, g_check_large, titles, n, hints, LINES,
+		                    rhints, LINES, why, whylen))
 			return -1;
 	return 0;
 }
@@ -785,13 +792,20 @@ static struct {
 	const struct pp_system *focus; /* Single system mode in force (focus_apply): its game list is the bottom of the stack */
 } ui = { .time_auto = -1, .ssh = -1, .card_to = -1, .display_info = "", .version_info = "" }; /* display_info: the size, at the first frame */
 
-/* hints (English) in the language in force, then Recent games' hint while F/Menu opens it (Settings' "Recent games"
- * on, the saved settings in: pp_ui_f_released) and the line has room for it. */
-static const char *home_hints(const char *hints)
+/* hints with Recent games' hint after them while F/Menu opens it (Settings' "Recent games" on, the saved settings in:
+ * pp_ui_f_released); else hints. */
+static const char *recent_hints(const char *hints)
 {
 	static char line[160];
-	if (!ui.theme_known || !ui.set || !ui.set->game_switcher) return pp_tr(hints);
-	snprintf(line, sizeof line, "%s    %s %s", pp_tr(hints), pp_chip->f_name, pp_tr(RECENT_HINT));
+	if (!ui.theme_known || !ui.set || !ui.set->game_switcher) return hints;
+	snprintf(line, sizeof line, "%s    %s %s", hints, pp_chip->f_name, pp_tr(RECENT_HINT));
+	return line;
+}
+
+/* A home footer's hints (English) in the language in force, with Recent games' hint where the line has room for it. */
+static const char *home_hints(const char *hints)
+{
+	const char *line = recent_hints(pp_tr(hints));
 	return pp_layout_hints_fit(line) ? line : pp_tr(hints);
 }
 
@@ -2957,7 +2971,9 @@ static void draw_artbook(void)
 		if (st == DIR_NEW || st == DIR_QUEUED) pp_worker_request(d);
 	}
 	char status[24];
-	struct cr_chrome ch = ab_chrome(status, home_hints(find_hints(HOME_FIND_HINTS, HOME_HINTS)));
+	const char *hints = find_hints(HOME_FIND_HINTS, START_HINTS);
+	struct cr_chrome ch = ab_chrome(status, recent_hints(hints));
+	ch.short_hints = hints;
 	if (g_abm.active && ab_t() >= 1
 #ifdef PP_HOST
 	    && !getenv("PP_ABN_FREEZE")
@@ -4078,7 +4094,7 @@ static void draw_list(void)
 		pp_log_event("list_open", "items=%d ms=%llu path=%s", n, (unsigned long long)(pp_now_ms() - g_open.t0), g_open.d->path);
 		g_open.d = NULL;
 	}
-	draw_footer(ui.depth == 0 ? home_hints(find_hints(HOME_FIND_HINTS, HOME_HINTS)) : list_hints(ui.stack[ui.depth - 1]->sys));
+	draw_footer(ui.depth == 0 ? home_hints(find_hints(HOME_FIND_HINTS, START_HINTS)) : list_hints(ui.stack[ui.depth - 1]->sys));
 	if (ui.depth > 0 && n > 0) { /* the selected game's name and place, where the theme placed them */
 		size_t shown;
 		int is_dir;
@@ -4109,7 +4125,7 @@ static void draw_find(void)
 static void draw_grid(void)
 {
 	pp_grid_draw(view_count(), ui.sys_sel, &ui.sys_top);
-	draw_footer(home_hints(find_hints(HOME_FIND_HINTS, HOME_HINTS)));
+	draw_footer(home_hints(find_hints(HOME_FIND_HINTS, START_HINTS)));
 }
 
 static void draw_about(void);

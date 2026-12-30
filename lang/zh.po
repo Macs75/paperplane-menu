@@ -722,13 +722,9 @@ msgid "A Select"
 msgstr "A 选择"
 
 #: src/core/ui.c
-msgid "A Open    Start Settings"
-msgstr "A 打开    Start 设置"
-
-#: src/core/ui.c
 #, c-format
-msgid "A Open    %s Search    Start Settings"
-msgstr "A 打开    %s 搜索    Start 设置"
+msgid "%s Search    Start Settings"
+msgstr "%s 搜索    Start 设置"
 
 #: src/core/ui.c
 msgid "Start Settings"

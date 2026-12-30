@@ -1,29 +1,41 @@
 # What the last change of the screens altered, against the revision before it: "<frame pattern>  <areas>" a line
 # (tests/layout_compare.py --old). The next change starts this list anew.
 
-# Amiga and Nintendo DS are two more systems: the home screen's length, and what comes after PC Engine
-systems-all.*  body
-grid.*  body
-grid-no-icon.*  body
-accent-rose-grid.*  body
-background-white-grid.*  body
-artbook*  title,body,foot
-cart-cabinet*.home*  body
-first-boot*  body
-settings-lists.focus  body
+# The home screen's hint line, without A: the footer's
+about.closed  foot
+accent*  foot
+background-*  foot
+battery-*  foot
+clock-*  foot
+files-*.systems  foot
+games.systems-after  foot
+games-card-question.ask  foot
+grid*  foot
+scraper-background.home  foot
+screensaver.*  foot
+search.closed  foot
+search-button.systems-*  foot
+settings-no-wifi*.list  foot
+settings-rows.closed  foot
+settings-wifi.list  foot
+switcher.*  foot
+switcher-off.off  foot
+systems*  foot
+test-mark*  foot
+text-items-list.systems  foot
+update-notice.gone  foot
+wifi-*.list  foot
 
-# Covers after them in the list, and the new ones
-cart-new-carts.*  body,new
-
-# The themes' pictures made for each system: the test theme's colours go by their number
-bg-system-*  title,body,foot
+# A theme's
+artbook*  body,foot
+bg-system-*  body,foot
+cart*  body,foot
+first-boot*.home  body,foot
+games-card-question-*.ask  body,foot
+kit-*  body,foot
+pixel*  body,foot
+switcher-themes.artbook-back  body,foot
 
 # The theme picker's pictures of the home screens
+first-boot*  body,foot
 settings-themes.*  body
-
-# Two folders more in Roms: the Files scenes open its third one
-files-*  body
-
-# Settings > Emulators: the rows of Nintendo 64, Amiga and Nintendo DS
-emulators.*  body,new
-settings-submenus.emulators-*  body

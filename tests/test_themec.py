@@ -758,6 +758,20 @@ class Converter(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("language xx: a name does not fit home.name's size", report)
 
+    def test_strings_hint_lines(self):
+        """A hint line has to fit; one with Recent games' hint (rhint) may be too long: the menu leaves the hint out."""
+        def built(name, hint, rhint):
+            strings = os.path.join(self.tmp, name + ".txt")
+            with open(strings, "w") as fh:
+                fh.write(f"lang xx\ntitle GB\nhint {hint}\nrhint {rhint}\nghint A Play\ncount 9 games\nclock 12:59 am\nosd Vol 100\njoin %s · %s\n")
+            return convert(source("row", os.path.join(self.tmp, name)), os.path.join(self.tmp, name + "-out"), "--strings", strings)[:2]
+        line = "Select Search    Start " + "W" * 60
+        code, report = built("row-hint", "X Search    Start Settings", line)
+        self.assertEqual(code, 0, report)
+        code, report = built("row-hint-long", line, "Menu Recent")
+        self.assertEqual(code, 1)
+        self.assertIn("language xx: the help does not fit the screen", report)
+
     def test_the_menus_backgrounds_pass_as_themes(self):
         """Each Background palette (theme.c) as a theme's colours: readable, but for the scroll bars' advisory."""
         with open(os.path.join(ROOT, "src", "features", "theme.c")) as fh:

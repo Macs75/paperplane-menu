@@ -716,12 +716,8 @@ msgid "A Open    Left/Right Change    B Back"
 msgstr ""
 
 #: src/core/ui.c
-msgid "A Open    Start Settings"
-msgstr ""
-
-#: src/core/ui.c
 #, c-format
-msgid "A Open    %s Search    Start Settings"
+msgid "%s Search    Start Settings"
 msgstr ""
 
 #: src/core/ui.c
