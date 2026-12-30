@@ -52,7 +52,7 @@ Quit game hotkey closes it. Its saves and downloads: Saves/pico8/pico-8. No Rece
 PSP: standalone PPSSPP. @hotkey_name@+X: its menu. Its settings: Saves/PSP/SYSTEM.
 Amiga: what a game writes to its floppy disks is kept in Saves/amiga, and the files in Roms stay as they are.
 Hard disks (.hdf, .hdz) are written in Roms. D-pad: joystick. B: fire. A: second fire. Left or right stick:
-mouse. L2 and R2: its buttons. Select: keyboard.
+mouse. L2 and R2: its buttons. Select: keyboard. Start: Return. Y: Space. X: Left Alt. L1: Esc. R1: F1.
 Floppy games start on an A500, and those in a folder named amiga1200, in Roms or in Roms/amiga, on an A1200.
 Nintendo DS: L2 swaps the screens, held it changes their layout. Left or right stick: stylus. R2: touch.
 Without a stick, the hotkey D-pad as stick (Settings, Hotkeys) makes the D-pad the mouse or the stylus.

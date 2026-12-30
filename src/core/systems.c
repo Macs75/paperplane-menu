@@ -62,14 +62,19 @@ static const char sgb_options[] =
 #define PP_SYS_PS     { "PS",     "psx",             "PS1",                         "pcsx_rearmed_libretro.so",       ex_ps,   NULL, PP_SYS_F_STICK }
 #define PP_SYS_PCE    { "PCE",    "pcengine",        "PC Engine",                   "mednafen_pce_fast_libretro.so",  ex_pce,  NULL PP_SYS_NO_FLAGS }
 /* PUAE's: the picture without its borders, disks changed in Saves and not in Roms, no drive sounds ("100" is how much
- * is taken off them). */
+ * is taken off them), and knulli's keys on the buttons a joystick leaves free. */
 #define PP_AMIGA_OPTIONS \
 	"puae_model = \"auto\"\n" \
 	"puae_video_standard = \"PAL auto\"\n" \
 	"puae_crop = \"auto\"\n" \
 	"puae_gfx_colors = \"16bit\"\n" \
 	"puae_floppy_write_redirect = \"enabled\"\n" \
-	"puae_floppy_sound = \"100\"\n"
+	"puae_floppy_sound = \"100\"\n" \
+	"puae_mapper_x = \"RETROK_LALT\"\n" \
+	"puae_mapper_y = \"RETROK_SPACE\"\n" \
+	"puae_mapper_l = \"RETROK_ESCAPE\"\n" \
+	"puae_mapper_r = \"RETROK_F1\"\n" \
+	"puae_mapper_start = \"RETROK_RETURN\"\n"
 #define PP_SYS_AMIGA  { "AMIGA",  "amiga",           "Amiga",                       "puae2021_libretro.so",           ex_amiga, PP_AMIGA_OPTIONS, PP_SYS_F_SLOW_START | PP_SYS_F_STICK | PP_SYS_F_NO_CHEEVOS }
 #define PP_SYS_NDS    { "NDS",    "nds",             "Nintendo DS",                 "dsperate_libretro.so",           ex_nds,  "dsperate_layout = \"large-small\"\n", PP_SYS_F_SLOW_START | PP_SYS_F_STICK }
 /* Arcade and Neo Geo: one core, which takes each game's zip whole. RetroAchievements' Hardcore mode is refused while the

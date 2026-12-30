@@ -32,8 +32,14 @@ static const char *const ex_arqm68k[] = { "adf", "ipf", "lha", "cue", "ccd", "ch
 	"mupen64plus-HybridFilter = \"False\"\n" \
 	"mupen64plus-pak1 = \"memory\"\n"
 
-/* The left stick is the mouse, as in PUAE, so that the D-pad as a stick is one too. */
-#define ARQM68K_OPTIONS "arq_m68k_left_stick_dpad = \"disabled\"\n"
+/* The left stick is the mouse, as in PUAE, so that the D-pad as a stick is one too; and PUAE's keys (systems.c). */
+#define ARQM68K_OPTIONS \
+	"arq_m68k_left_stick_dpad = \"disabled\"\n" \
+	"arq_m68k_key_x = \"Left Alt\"\n" \
+	"arq_m68k_key_y = \"Space\"\n" \
+	"arq_m68k_key_l = \"Esc\"\n" \
+	"arq_m68k_key_r = \"F1\"\n" \
+	"arq_m68k_key_start = \"Return\"\n"
 
 static const struct pp_emulator g_rows[] = {
 	{ "GBA",   "mgba",       "mGBA",               "mgba_libretro.so",               ex_mgba,      0, NULL },

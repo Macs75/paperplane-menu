@@ -5233,8 +5233,8 @@ class TestEmulators(SwitcherBase):
         shutil.rmtree(os.path.join(self.games, "Roms"))
         for key, name, word, core, folder, opts, line in (
                 ("AMIGA", "G.adf", "puae2021", "puae2021", "PUAE 2021", "AMIGA", b'puae_floppy_write_redirect = "enabled"\n'),
-                ("AMIGA", "G.adf", "arqm68k", "arq_m68k", "arqM68K", "AMIGA-arqm68k", b'arq_m68k_left_stick_dpad = "disabled"\n'),
-                ("AMIGA", "G.hdf", "arqm68k", "puae2021", "PUAE 2021", "AMIGA", b"puae_"),
+                ("AMIGA", "G.adf", "arqm68k", "arq_m68k", "arqM68K", "AMIGA-arqm68k", b'arq_m68k_key_y = "Space"\n'),
+                ("AMIGA", "G.hdf", "arqm68k", "puae2021", "PUAE 2021", "AMIGA", b'puae_mapper_y = "RETROK_SPACE"\n'),
                 ("NDS", "G.nds", "dsperate", "dsperate", "DSperate", "NDS", b'dsperate_layout = "large-small"\ndsperate_shape = "4:3"\n'),
                 ("NDS", "G.nds", "arqnds", "arq_nds", "arqNDS", "NDS-arqnds", b'arq_nds_layout = "large-small"\narq_nds_shape = "4:3"\n')):
             with self.subTest(name=name, word=word):
