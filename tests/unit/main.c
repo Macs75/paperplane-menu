@@ -46,6 +46,9 @@ int main(void)
 	test_idle_saver();
 	test_battery();
 	test_media_index();
+	test_media_places();
+	test_media_other_systems();
+	test_media_hidden_folders();
 	test_port_json();
 	test_port_gameinfo();
 	test_port_art();

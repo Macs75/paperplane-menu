@@ -24,6 +24,8 @@ struct pp_dir {
 	atomic_int state;
 	atomic_uint progress;
 	struct pp_listing list;
+	unsigned top_dirs;       /* a folder below a system's: the media folders of the system's folder that list and media
+	                            know of (listing.h pp_media_place top) */
 	/* After DIR_READY, and only if list.media_dirs: the worker writes media, then sets
 	 * media_ready. The UI reads media only after it sees media_ready. */
 	atomic_int media_ready;
@@ -75,6 +77,9 @@ struct pp_startup {
 	/* The worker has queued the systems found at the start for reading: from then on only the
 	 * UI thread touches systems and n_systems (Files changes them, ui.h pp_ui_folders_changed). */
 	atomic_int systems_queued;
+	/* A system's folder was read with other top media folders (listing.h pp_media_place) than before: a folder below it
+	 * that was read first is to be read again (ui.c tops_sync, which clears it). */
+	atomic_int tops_changed;
 	/* The worker's sound set-up (hardware_setup and the volume) is done: from then on the button sounds may keep their
 	 * device open (uisound.h pp_uisound_front). */
 	atomic_int audio_ready;

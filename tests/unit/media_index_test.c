@@ -3,7 +3,6 @@
 #include "media_index.h"
 #include "unit.h"
 
-static const char *ix_rel(const struct pp_media_index *ix, uint32_t v) { return v ? ix->pool + v - 1 : ""; }
 
 static int item_named(const struct pp_listing *l, const char *name)
 {
@@ -68,7 +67,7 @@ void test_media_index(void)
 	}
 	CHECK_EQ(pp_media_dir_kind("Video"), MD_VIDEO);
 	CHECK_EQ(pp_media_dir_kind(".Videos"), MD_VIDEOS);
-	CHECK_EQ(pp_media_dir_kind("videos"), 0);
+	CHECK_EQ(pp_media_dir_kind("videos"), MD_ES_VIDEOS);
 	CHECK_EQ(pp_media_dir_kind("Labels"), MD_LABELS);
 	CHECK(!pp_name_visible("labels", 1, gba));
 	CHECK_EQ(pp_media_dir_kind("Screenshots"), MD_SHOTS);
@@ -90,31 +89,31 @@ void test_media_index(void)
 	CHECK_EQ(item_named(&l, "boxart"), -1);
 	CHECK_EQ(item_named(&l, "video"), -1);
 	CHECK(item_named(&l, "Hacks") >= 0);
-	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &l, &ix), 0);
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, NULL, 0, &l, &ix), 0);
 	CHECK_EQ(ix.count, l.count);
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Advance Wars.gba")]), "boxart/Advance Wars.png");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Golden Sun.gba")]), "boxart/golden sun.jpg");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Zelda.gba")]), "boxart/Zelda.JPG");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Ms. Pac-Man.gba")]), "boxart/Ms. Pac-Man.png");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Metroid.zip")]), ".media/Metroid.png");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "No Art.gba")]), "");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Hacks")]), "");
-	CHECK_STR(ix_rel(&ix, ix.video[item_named(&l, "Advance Wars.gba")]), "video/Advance Wars.mp4");
-	CHECK_STR(ix_rel(&ix, ix.video[item_named(&l, "Golden Sun.gba")]), ".videos/Golden Sun.mp4");
-	CHECK_STR(ix_rel(&ix, ix.video[item_named(&l, "Zelda.gba")]), "");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Advance Wars.gba")]), "boxart/Advance Wars.png");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Golden Sun.gba")]), "boxart/golden sun.jpg");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Zelda.gba")]), "boxart/Zelda.JPG");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Ms. Pac-Man.gba")]), "boxart/Ms. Pac-Man.png");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Metroid.zip")]), ".media/Metroid.png");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "No Art.gba")]), "");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Hacks")]), "");
+	CHECK_STR(media_rel(&ix, ix.video[item_named(&l, "Advance Wars.gba")]), "video/Advance Wars.mp4");
+	CHECK_STR(media_rel(&ix, ix.video[item_named(&l, "Golden Sun.gba")]), ".videos/Golden Sun.mp4");
+	CHECK_STR(media_rel(&ix, ix.video[item_named(&l, "Zelda.gba")]), "");
 	CHECK_EQ(ix.n_art, 5);
 	CHECK_EQ(ix.n_video, 2);
-	CHECK_STR(ix_rel(&ix, ix.label[item_named(&l, "Advance Wars.gba")]), "labels/Advance Wars.png");
-	CHECK_STR(ix_rel(&ix, ix.label[item_named(&l, "Golden Sun.gba")]), "labels/Golden Sun.jpg");
-	CHECK_STR(ix_rel(&ix, ix.label[item_named(&l, "No Art.gba")]), "labels/No Art.png");
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "No Art.gba")]), "");
-	CHECK_STR(ix_rel(&ix, ix.label[item_named(&l, "Zelda.gba")]), "");
-	CHECK_STR(ix_rel(&ix, ix.label[item_named(&l, "Hacks")]), "");
+	CHECK_STR(media_rel(&ix, ix.label[item_named(&l, "Advance Wars.gba")]), "labels/Advance Wars.png");
+	CHECK_STR(media_rel(&ix, ix.label[item_named(&l, "Golden Sun.gba")]), "labels/Golden Sun.jpg");
+	CHECK_STR(media_rel(&ix, ix.label[item_named(&l, "No Art.gba")]), "labels/No Art.png");
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "No Art.gba")]), "");
+	CHECK_STR(media_rel(&ix, ix.label[item_named(&l, "Zelda.gba")]), "");
+	CHECK_STR(media_rel(&ix, ix.label[item_named(&l, "Hacks")]), "");
 	CHECK_EQ(ix.n_label, 3);
-	CHECK_STR(ix_rel(&ix, ix.shot[item_named(&l, "Zelda.gba")]), "screenshots/zelda.png");
-	CHECK_STR(ix_rel(&ix, ix.shot[item_named(&l, "No Art.gba")]), "");
+	CHECK_STR(media_rel(&ix, ix.shot[item_named(&l, "Zelda.gba")]), "screenshots/zelda.png");
+	CHECK_STR(media_rel(&ix, ix.shot[item_named(&l, "No Art.gba")]), "");
 	CHECK_EQ(ix.n_shot, 1);
-	CHECK_STR(ix_rel(&ix, ix.art[item_named(&l, "Zelda.gba")]), "boxart/Zelda.JPG"); /* never a screenshot */
+	CHECK_STR(media_rel(&ix, ix.art[item_named(&l, "Zelda.gba")]), "boxart/Zelda.JPG"); /* never a screenshot */
 	pp_media_index_free(&ix);
 	pp_listing_free(&l);
 
@@ -129,8 +128,8 @@ void test_media_index(void)
 	snprintf(dir, sizeof dir, "%s/Roms/NES", g_dir);
 	CHECK_EQ(pp_list_dir(dir, nes, &l, NULL, NULL), 0);
 	CHECK_EQ(l.media_dirs, MD_MEDIA);
-	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &l, &ix), 0);
-	CHECK_STR(ix_rel(&ix, ix.art[0]), ".media/Mario.png");
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, NULL, 0, &l, &ix), 0);
+	CHECK_STR(media_rel(&ix, ix.art[0]), ".media/Mario.png");
 	pp_media_index_free(&ix);
 	pp_listing_free(&l);
 
@@ -142,11 +141,11 @@ void test_media_index(void)
 	CHECK_EQ(l.count, 1);
 	CHECK_EQ(l.media_dirs, MD_MEDIA | MD_BOX3D | MD_TITLES | MD_LOGOS);
 	CHECK_EQ(l.src_media[0], l.media_dirs);
-	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, &l, &ix), 0);
-	CHECK_STR(ix_rel(&ix, ix.art[0]), ".media/Mario.png");
-	CHECK_STR(ix_rel(&ix, ix.box3d[0]), "box3d/mario.PNG");
-	CHECK_STR(ix_rel(&ix, ix.title[0]), "titles/Mario.jpg");
-	CHECK_STR(ix_rel(&ix, ix.logo[0]), "logos/Mario.png");
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, NULL, 0, &l, &ix), 0);
+	CHECK_STR(media_rel(&ix, ix.art[0]), ".media/Mario.png");
+	CHECK_STR(media_rel(&ix, ix.box3d[0]), "box3d/mario.PNG");
+	CHECK_STR(media_rel(&ix, ix.title[0]), "titles/Mario.jpg");
+	CHECK_STR(media_rel(&ix, ix.logo[0]), "logos/Mario.png");
 	CHECK(ix.n_box3d == 1 && ix.n_title == 1 && ix.n_logo == 1 && ix.n_shot == 0);
 	pp_media_index_free(&ix);
 	pp_listing_free(&l);
@@ -178,6 +177,222 @@ void test_media_index(void)
 	CHECK_EQ(games + folders, 0);
 
 	char cmd[300];
+	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+	if (system(cmd) != 0) fprintf(stderr, "cleanup failed\n");
+}
+
+/* The game a file in a folder is of ("Foo:<kind>" for each place that has it, one after another). */
+static const char *places_of(const char *folder, const char *name)
+{
+	static char out[200];
+	out[0] = 0;
+	for (const struct pp_media_place *p = pp_media_places; p->folder; p++) {
+		const size_t n = strcmp(p->folder, folder) ? 0 : pp_media_stem(p, name, NULL);
+		if (n) snprintf(out + strlen(out), sizeof out - strlen(out), "%.*s:%d ", (int)n, name, p->kind);
+	}
+	return out;
+}
+
+/* Which game a file belongs to, by its name. */
+void test_media_places(void)
+{
+	_Static_assert(PM_BOX == 0 && PM_SHOT == 2 && PM_TITLE == 3 && PM_LOGO == 4 && PM_VIDEO == 6, "the numbers below");
+	CHECK_STR(places_of("images", "Foo-thumb.png"), "Foo:0 ");
+	CHECK_STR(places_of("images", "Foo-image.JPG"), "Foo:2 ");
+	CHECK_STR(places_of("images", "Foo-titleshot.jpeg"), "Foo:3 ");
+	CHECK_STR(places_of("images", "Foo-Marquee.png"), "Foo:4 ");
+	/* Only the last one is the suffix. */
+	CHECK_STR(places_of("images", "Foo-image-image.png"), "Foo-image:2 ");
+	CHECK_STR(places_of("images", "Foo-image-thumb.png"), "Foo-image:0 ");
+	CHECK_STR(places_of("images", "A - B-C (USA)-image.png"), "A - B-C (USA):2 ");
+	CHECK_STR(places_of("images", "Ms. Pac-Man-thumb.png"), "Ms. Pac-Man:0 ");
+	/* No picture of ours, or of no game. */
+	CHECK_STR(places_of("images", "Foo.png"), "");
+	CHECK_STR(places_of("images", "Foo-cartridge.png"), "");
+	CHECK_STR(places_of("images", "Foo-box.png"), "");
+	CHECK_STR(places_of("images", "Foo-wheel.png"), "");
+	CHECK_STR(places_of("images", "Foo-fanart.jpg"), "");
+	CHECK_STR(places_of("images", "Foo-thumb.qoi"), "");
+	CHECK_STR(places_of("images", "Foo-thumb"), "");
+	CHECK_STR(places_of("images", "-thumb.png"), "");
+	CHECK_STR(places_of("images", "._Foo-thumb.png"), "");
+	/* A clip with the suffix may also be of a game whose name ends in it. */
+	CHECK_STR(places_of("videos", "Foo-video.mp4"), "Foo:6 Foo-video:6 ");
+	CHECK_STR(places_of("videos", "Foo.mp4"), "Foo:6 ");
+	CHECK_STR(places_of("videos", "Foo.mkv"), "");
+	CHECK_STR(places_of("Imgs", "Foo-image.png"), "Foo-image:0 ");
+	CHECK_STR(places_of("Imgs", "Foo.qoi"), "");
+	CHECK_STR(places_of("boxart", "Foo-thumb.png"), "Foo-thumb:0 ");
+
+	/* One folder of ours for each kind, found under any case; the others are only read. */
+	for (int k = 0; k < PM_KINDS; k++) {
+		CHECK(pp_media_own_folder(k) && !pp_media_foreign(pp_media_own_folder(k)));
+		CHECK(pp_media_dir_kind(pp_media_own_folder(k)) & pp_media_kind_dirs(k));
+	}
+	CHECK_STR(pp_media_own_folder(PM_SHOT), "screenshots");
+	CHECK(pp_media_foreign("images") && pp_media_foreign("Videos") && pp_media_foreign("imgs") && pp_media_foreign("Imgs_med") &&
+	      pp_media_foreign("manuals") && pp_media_foreign(".media"));
+	CHECK(!pp_media_foreign("Hacks") && !pp_media_foreign("Boxart"));
+	CHECK_EQ(pp_media_top_dirs(), MD_ES_IMAGES | MD_ES_VIDEOS | MD_IMGS);
+}
+
+static struct pp_listing g_l;
+static struct pp_media_index g_ix;
+
+/* sub (below Roms/SYS/) listed and indexed, with the media folders the system's own listing saw. */
+static void index_of(const char *sys, const char *sub, const char *const *exts)
+{
+	char top[600], dir[700];
+	unsigned media;
+	pp_media_index_free(&g_ix);
+	pp_listing_free(&g_l);
+	snprintf(top, sizeof top, "%s/Roms/%s", g_dir, sys);
+	snprintf(dir, sizeof dir, "%s%s%s", top, *sub ? "/" : "", sub);
+	CHECK_EQ(pp_list_dir(top, exts, &g_l, NULL, NULL), 0);
+	media = g_l.media_dirs & pp_media_top_dirs();
+	pp_listing_free(&g_l);
+	CHECK_EQ(pp_list_dir(dir, exts, &g_l, NULL, NULL), 0);
+	CHECK_EQ(pp_media_index_build((const char *const[]){ dir }, 1, *sub ? top : NULL, media, &g_l, &g_ix), 0);
+}
+
+static const char *of(const uint32_t *column, const char *name)
+{
+	const int i = item_named(&g_l, name);
+	return i < 0 ? "(not listed)" : media_rel(&g_ix, column[i]);
+}
+
+/* The pictures and clips other systems leave on a card. */
+void test_media_other_systems(void)
+{
+	static const char *const gba[] = { "gba", "zip", NULL };
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-media-%d", (int)getpid());
+	mkdir(g_dir, 0755);
+	puts_("Roms/gba/Foo.gba", "x");
+	puts_("Roms/gba/Foo-image.gba", "x");
+	puts_("Roms/gba/Bar.zip", "x");
+	puts_("Roms/gba/Mixed.gba", "x");
+	puts_("Roms/gba/Hacks/Foo Hack.gba", "x");
+	puts_("Roms/gba/Hacks/Beside.gba", "x");
+	puts_("Roms/gba/Hacks/Bar.gba", "x");
+	puts_("Roms/gba/images/Foo-image.png", "p");
+	puts_("Roms/gba/images/Foo-thumb.jpg", "p");
+	puts_("Roms/gba/images/foo-THUMB.jpeg", "p"); /* .jpg first */
+	puts_("Roms/gba/images/Foo-marquee.png", "p");
+	puts_("Roms/gba/images/Foo-titleshot.png", "p");
+	puts_("Roms/gba/images/Foo-image-image.png", "p");
+	puts_("Roms/gba/images/Bar.png", "p");
+	puts_("Roms/gba/images/Bar-cartridge.png", "p");
+	puts_("Roms/gba/images/Mixed-thumb.png", "p");
+	puts_("Roms/gba/images/Mixed-image.png", "p");
+	puts_("Roms/gba/images/Mixed-marquee.png", "p");
+	puts_("Roms/gba/images/Foo Hack-thumb.png", "p");
+	puts_("Roms/gba/images/Beside-thumb.png", "p");
+	puts_("Roms/gba/videos/Foo.mp4", "v");
+	puts_("Roms/gba/videos/Foo-video.mp4", "v"); /* before the plain name */
+	puts_("Roms/gba/videos/Bar.mp4", "v");
+	puts_("Roms/gba/videos/Mixed-video.mp4", "v");
+	puts_("Roms/gba/boxart/Mixed.jpeg", "p");    /* ours first, whatever the extension */
+	puts_("Roms/gba/screenshots/Mixed.png", "p");
+	puts_("Roms/gba/video/Mixed.mp4", "v");
+	puts_("Roms/gba/boxart/Bar.png", "p");
+	puts_("Roms/gba/Hacks/images/Beside-thumb.jpg", "p");
+
+	index_of("gba", "", gba);
+	CHECK_EQ(g_l.count, 5); /* four games and Hacks */
+	CHECK_EQ(g_l.media_dirs, MD_BOXART | MD_SHOTS | MD_VIDEO | MD_ES_IMAGES | MD_ES_VIDEOS);
+	CHECK_STR(of(g_ix.art, "Foo.gba"), "images/Foo-thumb.jpg");
+	CHECK_STR(of(g_ix.shot, "Foo.gba"), "images/Foo-image.png");
+	CHECK_STR(of(g_ix.logo, "Foo.gba"), "images/Foo-marquee.png");
+	CHECK_STR(of(g_ix.title, "Foo.gba"), "images/Foo-titleshot.png");
+	CHECK_STR(of(g_ix.video, "Foo.gba"), "videos/Foo-video.mp4");
+	CHECK_STR(of(g_ix.label, "Foo.gba"), "");
+	CHECK_STR(of(g_ix.box3d, "Foo.gba"), "");
+	CHECK_STR(of(g_ix.shot, "Foo-image.gba"), "images/Foo-image-image.png");
+	CHECK_STR(of(g_ix.art, "Foo-image.gba"), "");
+	CHECK_STR(of(g_ix.art, "Bar.zip"), "boxart/Bar.png");
+	CHECK_STR(of(g_ix.shot, "Bar.zip"), "");
+	CHECK_STR(of(g_ix.label, "Bar.zip"), "");
+	CHECK_STR(of(g_ix.video, "Bar.zip"), "videos/Bar.mp4");
+	CHECK_STR(of(g_ix.art, "Mixed.gba"), "boxart/Mixed.jpeg");
+	CHECK_STR(of(g_ix.shot, "Mixed.gba"), "screenshots/Mixed.png");
+	CHECK_STR(of(g_ix.logo, "Mixed.gba"), "images/Mixed-marquee.png"); /* each kind by itself */
+	CHECK_STR(of(g_ix.video, "Mixed.gba"), "video/Mixed.mp4");
+
+	/* A folder below: beside the game first, then the system's folder, but not what is ours there. */
+	index_of("gba", "Hacks", gba);
+	CHECK_EQ(g_l.count, 3);
+	CHECK_STR(of(g_ix.art, "Foo Hack.gba"), "images/Foo Hack-thumb.png");
+	CHECK_STR(of(g_ix.art, "Beside.gba"), "Hacks/images/Beside-thumb.jpg");
+	CHECK_STR(of(g_ix.art, "Bar.gba"), "");
+	CHECK_STR(of(g_ix.video, "Bar.gba"), "videos/Bar.mp4");
+
+	/* Imgs: one picture a game, after every other place. */
+	puts_("Roms/SFC/Foo.sfc", "x");
+	puts_("Roms/SFC/Bar.sfc", "x");
+	puts_("Roms/SFC/Baz.sfc", "x");
+	puts_("Roms/SFC/Sub/Deep.sfc", "x");
+	puts_("Roms/SFC/Imgs/foo.png", "p");
+	puts_("Roms/SFC/Imgs/Bar.jpg", "p");
+	puts_("Roms/SFC/Imgs/Baz.qoi", "p");
+	puts_("Roms/SFC/Imgs/Deep.png", "p");
+	puts_("Roms/SFC/Imgs_med/Baz.png", "p");
+	puts_("Roms/SFC/images/Bar-thumb.png", "p");
+	static const char *const sfc[] = { "sfc", NULL };
+	index_of("SFC", "", sfc);
+	CHECK_EQ(g_l.count, 4);
+	CHECK_STR(of(g_ix.art, "Foo.sfc"), "Imgs/foo.png");
+	CHECK_STR(of(g_ix.art, "Bar.sfc"), "images/Bar-thumb.png");
+	CHECK_STR(of(g_ix.art, "Baz.sfc"), "");
+	index_of("SFC", "Sub", sfc);
+	CHECK_STR(of(g_ix.art, "Deep.sfc"), "Imgs/Deep.png");
+	pp_media_index_free(&g_ix);
+	pp_listing_free(&g_l);
+
+	/* Several folders of one system: each game's pictures are those of its own. */
+	char a[600], b[600];
+	snprintf(a, sizeof a, "%s/Roms/snes", g_dir);
+	snprintf(b, sizeof b, "%s/Roms/SFC", g_dir);
+	puts_("Roms/snes/Foo.sfc", "x");
+	puts_("Roms/snes/images/Baz-thumb.png", "p");
+	CHECK_EQ(pp_list_dirs((const char *const[]){ a, b }, 2, sfc, &g_l, NULL, NULL), 0);
+	CHECK_EQ(pp_media_index_build((const char *const[]){ a, b }, 2, NULL, 0, &g_l, &g_ix), 0);
+	CHECK_EQ(g_ix.n_art, 2);
+	CHECK_STR(of(g_ix.art, "Baz.sfc"), "");
+	pp_media_index_free(&g_ix);
+	pp_listing_free(&g_l);
+
+	char cmd[300];
+	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+	if (system(cmd) != 0) fprintf(stderr, "cleanup failed\n");
+}
+
+/* Other systems' folders are in no list and no count, the pictures in them neither where a picture is a game. */
+void test_media_hidden_folders(void)
+{
+	static const char *const p8[] = { "p8", "png", NULL }, *const names[] = { "images", "Videos", "Imgs", "imgs_med", "Imgs_small",
+		"manuals", "magazines", "media", "medias", "downloaded_images", "downloaded_videos" };
+	char dir[600], rel[100], cmd[300];
+	unsigned games = 0, folders = 0;
+	snprintf(g_dir, sizeof g_dir, "/tmp/pp-unit-media-%d", (int)getpid());
+	mkdir(g_dir, 0755);
+	snprintf(dir, sizeof dir, "%s/Roms/pico8", g_dir);
+	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+		CHECK(!pp_name_visible(names[i], 1, p8));
+		snprintf(rel, sizeof rel, "Roms/pico8/%s/Celeste.p8.png", names[i]);
+		puts_(rel, "x");
+	}
+	CHECK_EQ(pp_dir_has_visible(dir, p8), 0);
+	puts_("Roms/pico8/Celeste.p8.png", "x");
+	puts_("Roms/pico8/Carts/Two.p8", "x");
+	puts_("Roms/pico8/Carts/images/Two-image.png", "x");
+	CHECK_EQ(pp_list_dir(dir, p8, &g_l, NULL, NULL), 0);
+	CHECK_EQ(g_l.count, 2);
+	CHECK(item_named(&g_l, "Celeste.p8.png") >= 0 && item_named(&g_l, "Carts") >= 0);
+	CHECK_EQ(g_l.media_dirs, MD_ES_IMAGES | MD_ES_VIDEOS | MD_IMGS); /* the rest are not read */
+	pp_listing_free(&g_l);
+	CHECK_EQ(pp_count_games(dir, p8, 0, NULL, &games, &folders), 0);
+	CHECK_EQ(games, 2);
+	CHECK_EQ(folders, 2);
 	snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
 	if (system(cmd) != 0) fprintf(stderr, "cleanup failed\n");
 }

@@ -31,18 +31,89 @@ size_t pp_name_shown(const char *name)
 	return ext ? (size_t)(ext - 1 - name) : strlen(name);
 }
 
+static const char *const g_pics[] = { "png", "jpg", "jpeg", NULL }, *const g_png[] = { "png", NULL }, *const g_mp4[] = { "mp4", NULL };
+
+const struct pp_media_place pp_media_places[] = {
+	{ MD_BOXART, "boxart", "", g_pics, PM_BOX, 1, 0 },
+	{ MD_BOX3D, "box3d", "", g_pics, PM_BOX3D, 1, 0 },
+	{ MD_SHOTS, "screenshots", "", g_pics, PM_SHOT, 1, 0 },
+	{ MD_TITLES, "titles", "", g_pics, PM_TITLE, 1, 0 },
+	{ MD_LOGOS, "logos", "", g_pics, PM_LOGO, 1, 0 },
+	{ MD_LABELS, "labels", "", g_pics, PM_LABEL, 1, 0 },
+	{ MD_VIDEO, "video", "", g_mp4, PM_VIDEO, 1, 0 },
+	/* NextUI */
+	{ MD_MEDIA, ".media", "", g_png, PM_BOX, 0, 0 },
+	{ MD_VIDEOS, ".videos", "", g_mp4, PM_VIDEO, 0, 0 },
+	/* EmulationStation: knulli, ROCKNIX, ArkOS */
+	{ MD_ES_IMAGES, "images", "-thumb", g_pics, PM_BOX, 0, 1 },
+	{ MD_ES_IMAGES, "images", "-image", g_pics, PM_SHOT, 0, 1 },
+	{ MD_ES_IMAGES, "images", "-titleshot", g_pics, PM_TITLE, 0, 1 },
+	{ MD_ES_IMAGES, "images", "-marquee", g_pics, PM_LOGO, 0, 1 },
+	{ MD_ES_VIDEOS, "videos", "-video", g_mp4, PM_VIDEO, 0, 1 },
+	{ MD_ES_VIDEOS, "videos", "", g_mp4, PM_VIDEO, 0, 1 },
+	/* spruceOS, Onion, Anbernic */
+	{ MD_IMGS, "Imgs", "", g_pics, PM_BOX, 0, 1 },
+	{ 0 },
+};
+
 unsigned pp_media_dir_kind(const char *name)
 {
-	if (!strcasecmp(name, "boxart")) return MD_BOXART;
-	if (!strcasecmp(name, "video")) return MD_VIDEO;
-	if (!strcasecmp(name, ".media")) return MD_MEDIA;
-	if (!strcasecmp(name, ".videos")) return MD_VIDEOS;
-	if (!strcasecmp(name, "labels")) return MD_LABELS;
-	if (!strcasecmp(name, "screenshots")) return MD_SHOTS;
-	if (!strcasecmp(name, "box3d")) return MD_BOX3D;
-	if (!strcasecmp(name, "titles")) return MD_TITLES;
-	if (!strcasecmp(name, "logos")) return MD_LOGOS;
+	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+		if (!strcasecmp(name, p->folder)) return p->dir;
 	return 0;
+}
+
+/* Media folders of other systems that are not read. */
+static int unread_media(const char *name)
+{
+	static const char *const names[] = { "manuals", "magazines", "media", "medias", "downloaded_images", "downloaded_videos", "Imgs_med",
+	                                     "Imgs_small" };
+	for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+		if (!strcasecmp(name, names[i])) return 1;
+	return 0;
+}
+
+int pp_media_foreign(const char *name)
+{
+	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+		if (!strcasecmp(name, p->folder)) return !p->ours;
+	return unread_media(name);
+}
+
+size_t pp_media_stem(const struct pp_media_place *p, const char *name, int *ext)
+{
+	const char *e = name[0] == '.' ? NULL : ext_of(name); /* macOS "._x" too */
+	const size_t cut = strlen(p->suffix);
+	int x = 0;
+	if (!e) return 0;
+	while (p->exts[x] && strcasecmp(e, p->exts[x])) x++;
+	const size_t n = (size_t)(e - 1 - name);
+	if (!p->exts[x] || n <= cut || strncasecmp(name + n - cut, p->suffix, cut)) return 0;
+	if (ext) *ext = x;
+	return n - cut;
+}
+
+unsigned pp_media_kind_dirs(int kind)
+{
+	unsigned dirs = 0;
+	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+		if (p->kind == kind) dirs |= p->dir;
+	return dirs;
+}
+
+unsigned pp_media_top_dirs(void)
+{
+	unsigned dirs = 0;
+	for (const struct pp_media_place *p = pp_media_places; p->folder; p++)
+		if (p->top) dirs |= p->dir;
+	return dirs;
+}
+
+const char *pp_media_own_folder(int kind)
+{
+	const struct pp_media_place *p = pp_media_places;
+	while (p->folder && !(p->ours && p->kind == kind)) p++;
+	return p->folder;
 }
 
 int pp_name_visible(const char *name, int is_dir, const char *const *exts)
@@ -50,8 +121,8 @@ int pp_name_visible(const char *name, int is_dir, const char *const *exts)
 	if (name[0] == '.' || name[0] == 0) return 0; /* ".", "..", hidden, and macOS "._x" */
 	if (is_dir) {
 		if (exts && exts[0] && !strcmp(exts[0], PP_EXT_NO_DIRS)) return 0; /* a list of files only (Ports) */
-		/* What a Mac or a PC leaves on a card, and the menu's own media folders */
-		return strcmp(name, "System Volume Information") && strcmp(name, "__MACOSX") && !pp_media_dir_kind(name);
+		/* What a Mac or a PC leaves on a card, and media folders */
+		return strcmp(name, "System Volume Information") && strcmp(name, "__MACOSX") && !pp_media_dir_kind(name) && !unread_media(name);
 	}
 	if (!exts) return 1;
 	if (exts[0] && !strcmp(exts[0], PP_EXT_NO_DIRS)) exts++; /* folders were answered above: none */
@@ -342,7 +413,7 @@ static int add_dir(struct growing *g, const char *path, int src, const char *con
 		if (g->stop && (g->seen & 0x3F) == 0 && g->stop()) break;
 		int is_dir = entry_is_dir(d, e);
 		if (is_dir) { /* no extra read: it is in this stream */
-			l->src_media[src] |= (unsigned short)pp_media_dir_kind(e->d_name);
+			l->src_media[src] |= pp_media_dir_kind(e->d_name);
 			if (ports && pp_name_visible(e->d_name, 1, NULL)) l->src_media[src] |= MD_PORT_DIRS; /* a folder other lists show */
 		}
 		if (!is_dir && (e->d_name[0] | 0x20) == 'g' && !strcasecmp(e->d_name, "gamelist.xml")) l->gamelist |= 1u << src;

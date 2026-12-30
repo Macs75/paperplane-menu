@@ -3259,7 +3259,7 @@ static int split_view(void)
 	struct pp_dir *d = ui.stack[ui.depth - 1];
 	if (atomic_load(&d->state) != DIR_READY || d->list.count == 0) return 0;
 	unsigned m = d->list.media_dirs;
-	return (m & gp_dirs(ui.set ? ui.set->game_picture : GP_BOXART)) || ((m & MD_VIDEO_DIRS) && ui.set && ui.set->game_video) || sys_has_gamelist(d);
+	return (m & gp_dirs(ui.set ? ui.set->game_picture : GP_BOXART)) || ((m & pp_media_kind_dirs(PM_VIDEO)) && ui.set && ui.set->game_video) || sys_has_gamelist(d);
 }
 
 /* ---- the Shelf (shelf.h): a theme's game-list view ---- */
@@ -3270,7 +3270,6 @@ static const char *shelf_name(void *u, int i, size_t *shown, int *is_dir)
 	return view_name(i, shown, is_dir);
 }
 
-static void media_path(const struct pp_dir *d, size_t item, uint32_t rel, char *out, size_t len);
 /* The chrome's background is a picture (chrome_sync): the name's marquee would repaint it, so it is cut instead. */
 static int g_bg_picture;
 
@@ -3366,7 +3365,7 @@ static void shelf_item_pic(const struct pp_dir *d, int source, int i, int media,
 		rel = kind == SHF_PIC_LABEL ? d->media.label[i] : kind == SHF_PIC_SHOT ? d->media.shot[i] : d->media.art[i];
 		*is_label = rel && kind == SHF_PIC_LABEL;
 	}
-	if (rel) media_path(d, (size_t)i, rel, pic, len);
+	if (rel) pp_media_index_path(&d->media, rel, pic, len);
 }
 
 /* ---- The home row's carts with their games' labels (themev2.h home.cart.label = game; covers.h pp_covers_home_ask) ----
@@ -3931,11 +3930,6 @@ int pp_ui_synopsis_in(int *x, int *y, int *w, int *h)
 	return pv_syn_redraw(text, len, x, y, w, h);
 }
 
-static void media_path(const struct pp_dir *d, size_t item, uint32_t rel, char *out, size_t len)
-{
-	pp_media_index_path(&d->media, pp_dir_of(d, item), rel, out, len);
-}
-
 /* What the preview shows for an item: "Game picture"'s choice of its pictures (gamepic.h). */
 static void picture_path(const struct pp_dir *d, size_t item, char *out, size_t len)
 {
@@ -3944,7 +3938,7 @@ static void picture_path(const struct pp_dir *d, size_t item, char *out, size_t 
 	static char path[GP_KINDS][PP_MEDIA_PATH]; /* the main thread's */
 	const char *p[GP_KINDS];
 	for (int k = 0; k < GP_KINDS; k++) {
-		media_path(d, item, rel[k], path[k], sizeof path[k]);
+		pp_media_index_path(m, rel[k], path[k], sizeof path[k]);
 		p[k] = path[k];
 	}
 	gp_choose(ui.set ? ui.set->game_picture : GP_BOXART, p, out, len);
@@ -3991,7 +3985,7 @@ int pp_ui_media_want(struct pp_media_want *w)
 	w->box_h = b.art.h - 2 * pp_chrome_border_px();
 	if (!media_in(d, i)) return 1;
 	picture_path(d, (size_t)i, w->art, sizeof w->art);
-	media_path(d, (size_t)i, d->media.video[i], w->video, sizeof w->video);
+	pp_media_index_path(&d->media, d->media.video[i], w->video, sizeof w->video);
 	for (int k = 0; k < 2; k++) { /* the next one's picture and the one's before */
 		struct pp_dir *nd = d;
 		int ni = i + (k ? -1 : 1);
@@ -5453,9 +5447,22 @@ static void retire(struct pp_dir *d)
 	if (g_n_old < OLD_MAX) g_old[g_n_old++] = d; /* else left, as before Files: small */
 }
 
-/* The change from a to b is in, over or under one of d's folders. */
+/* Path is a media folder of d's system that has d's pictures too (listing.h pp_media_place top), or in it. */
+static int in_top_media(const struct pp_dir *d, const char *path)
+{
+	size_t n;
+	const char *below, *rest, *name = d->whole ? NULL : pp_roms_split(pp_games_root(), d->path, &n, &rest);
+	char folder[PP_FOLDER_NAME];
+	if (!name || strncasecmp(path, d->path, (size_t)(rest - d->path))) return 0;
+	below = path + (rest - d->path);
+	return snprintf(folder, sizeof folder, "%.*s", (int)strcspn(below, "/"), below) < (int)sizeof folder &&
+	       (pp_media_dir_kind(folder) & pp_media_top_dirs());
+}
+
+/* The change from a to b is in, over or under one of d's folders, or in its pictures. */
 static int touched(const struct pp_dir *d, const char *a, const char *b)
 {
+	if (in_top_media(d, a) || in_top_media(d, b)) return 1;
 	for (int i = -1; i < d->n_more; i++) {
 		const char *p = i < 0 ? d->path : d->more[i];
 		if (under(a, p) || under(p, a) || under(b, p) || under(p, b)) return 1;
@@ -5495,6 +5502,48 @@ static struct pp_dir *renew(struct pp_dir *d, const struct pp_roms *roms)
 	}
 	retire(d);
 	return n;
+}
+
+/* The top media folders that d's system's folder has now; -1 while it is not read. */
+static int tops_now(const struct pp_dir *d)
+{
+	for (int i = 0; i < pp_startup.n_systems; i++) {
+		const struct pp_dir *s = pp_startup.systems[i];
+		if (s->sys != d->sys) continue;
+		const int state = atomic_load(&s->state);
+		if (state == DIR_NEW || state == DIR_QUEUED) return -1;
+		for (int k = 0; state == DIR_READY && k <= s->n_more; k++) {
+			const char *p = k ? s->more[k - 1] : s->path;
+			if (under(d->path, p)) return (int)(s->list.src_media[k] & pp_media_top_dirs());
+		}
+	}
+	return (int)d->top_dirs;
+}
+
+/* A folder read before its system's, which then turned out to have pictures for it: read again. */
+static void tops_sync(void)
+{
+	int wait = 0, renewed = 0;
+	if (!atomic_load(&pp_startup.tops_changed) || !atomic_load(&pp_startup.systems_queued) || oz_open_running()) return;
+	if (pp_fnd_listing()) return; /* a list read again would move the game selected among those found */
+	atomic_store(&pp_startup.tops_changed, 0);
+	for (struct pp_dir **p = &ui.known; *p; p = &(*p)->next_known) {
+		struct pp_dir *d = *p;
+		if (d->whole || atomic_load(&d->state) != DIR_READY) continue;
+		const int now = tops_now(d);
+		wait |= now < 0;
+		if (now < 0 || now == (int)d->top_dirs) continue;
+		if (!renewed++) {
+			pp_fnd_forget();
+			free_old();
+		}
+		*p = renew(d, &pp_startup.roms);
+	}
+	if (wait) atomic_store(&pp_startup.tops_changed, 1);
+	if (!renewed) return;
+	for (int i = 0; i < ui.depth; i++)
+		if (atomic_load(&ui.stack[i]->state) == DIR_NEW) pp_worker_request(ui.stack[i]);
+	pp_media_forget();
 }
 
 /* The systems list from a mask of pp_systems (bit i for system i): the lists already there kept, the others new
@@ -5641,6 +5690,7 @@ static void focus_apply(void)
  * alone), or a change that waited for the worker. */
 static void focus_sync(void)
 {
+	tops_sync();
 	keep_sync();
 	if (g_focus_redo) {
 		if (atomic_load(&pp_startup.systems_queued) && atomic_load(&pp_startup.games_ready)) focus_apply();

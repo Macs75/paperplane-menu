@@ -229,10 +229,10 @@ class TestKinds(Slot):
         self.assertEqual(self.state("list", "bios"), self.USED)
         self.assertEqual(self.over("Roms"), ".")
         self.assertEqual(self.over("Bios"), "bios")
-        self.assertEqual(self.games_listed(), ["GBA Other.gba", "GBA images", "SNES Game.sfc"])
+        self.assertEqual(self.games_listed(), ["GBA Other.gba", "SNES Game.sfc"])
         self.assertEqual(self.tree(), sorted(before + ["Saves", "States", "Screenshots"]))
         self.assertEqual(self.state("list"), self.USED)  # with our folders on it
-        self.assertEqual(self.games_listed(), ["GBA Other.gba", "GBA images", "SNES Game.sfc"])
+        self.assertEqual(self.games_listed(), ["GBA Other.gba", "SNES Game.sfc"])
 
     def test_three_systems_at_the_top(self):
         self.insert("gba/", "snes/", "nes/")

@@ -20,33 +20,53 @@ struct pp_item {
 	uint32_t place;    /* an arcade set's place among all sets by name, from 1; else 0, and in a list with scraped names */
 };
 
-/* Media folders seen while listing a folder. They are never listed. boxart and video first, then .media and
- * .videos, which are only read when the first two have nothing for a game. MD_PORT_DIRS: a Ports listing
- * (PP_EXT_NO_DIRS) saw a port's own folder, which may hold the port's pictures (port_art.h). MD_LABELS: labels, the
- * cartridges' and discs' label scans, for a theme's Shelf (shelfv.h SHF_SOURCE_*). MD_SHOTS: screenshots, the games'
- * screenshots the scraper fetches (scraper.h). MD_BOX3D, MD_TITLES, MD_LOGOS: box3d, titles and logos, the other
- * pictures "Game picture" can show (gamepic.h). */
+/* Media folders seen while listing a folder. They are never listed. MD_PORT_DIRS: a Ports listing (PP_EXT_NO_DIRS) saw a
+ * port's own folder, which may hold the port's pictures (port_art.h). */
 enum pp_media_dir { MD_BOXART = 1, MD_VIDEO = 2, MD_MEDIA = 4, MD_VIDEOS = 8, MD_PORT_DIRS = 16, MD_LABELS = 32, MD_SHOTS = 64,
-                    MD_BOX3D = 128, MD_TITLES = 256, MD_LOGOS = 512 };
-#define MD_ART_DIRS (MD_BOXART | MD_MEDIA | MD_PORT_DIRS)
-#define MD_VIDEO_DIRS (MD_VIDEO | MD_VIDEOS)
+                    MD_BOX3D = 128, MD_TITLES = 256, MD_LOGOS = 512, MD_ES_IMAGES = 1024, MD_ES_VIDEOS = 2048, MD_IMGS = 4096 };
+
+/* What a game can have, in the scraper's order (ss_game.h enum ss_kind). */
+enum pp_media_kind { PM_BOX, PM_BOX3D, PM_SHOT, PM_TITLE, PM_LOGO, PM_LABEL, PM_VIDEO, PM_KINDS };
+
+/* A place a game's media can be in: <folder>/<the game's file name without its extension><suffix>.<ext>. */
+struct pp_media_place {
+	unsigned dir;            /* the folder's enum pp_media_dir */
+	const char *folder;
+	const char *suffix;
+	const char *const *exts; /* in order: the first a game has wins */
+	unsigned char kind;      /* enum pp_media_kind */
+	unsigned char ours;      /* the scraper's; any other place is only ever read */
+	unsigned char top;       /* the one in the system's folder is also for the games in the folders below it */
+};
+/* In order: the first with a game's file of a kind wins. The places of one folder follow each other; folder is NULL at the
+ * end. */
+extern const struct pp_media_place pp_media_places[];
+/* The length of the game's name in the name of a file in p's folder, and its extension's index in p->exts (ext may be
+ * NULL); 0 when it is no file of p's. */
+size_t pp_media_stem(const struct pp_media_place *p, const char *name, int *ext);
+/* The folders (enum pp_media_dir bits) with files of a kind; those with a top place. */
+unsigned pp_media_kind_dirs(int kind);
+unsigned pp_media_top_dirs(void);
+/* The folder of ours for a kind. */
+const char *pp_media_own_folder(int kind);
+/* A media folder of another system's, read or not: nothing in it is ever changed. */
+int pp_media_foreign(const char *name);
 
 struct pp_listing {
 	struct pp_item *items;
 	size_t count;
 	char *pool;
 	unsigned media_dirs; /* enum pp_media_dir bits, of all the folders */
-	unsigned short src_media[PP_LIST_DIRS]; /* ... of each */
+	unsigned src_media[PP_LIST_DIRS]; /* ... of each */
 	unsigned gamelist;   /* a bit for each folder with a gamelist.xml (any case): ratings and synopses (ppinfo.h) */
 };
 
 /* Which media folder a folder name is (any case, as FAT ignores it), or 0. */
 unsigned pp_media_dir_kind(const char *name);
 
-/* A list of extensions, lower case, no dot, NULL at the end. Folders named boxart or video
- * (any case, and the other media folders above) are never visible: they hold the art and clips for the games beside them. A list
- * whose first item is PP_EXT_NO_DIRS shows no folder at all (Ports: the scripts only); no
- * extension has a '/'. */
+/* A list of extensions, lower case, no dot, NULL at the end. Media folders (any case, those of other systems that are not
+ * read too) are never visible: they hold the art and clips for the games beside them. A list whose first item is
+ * PP_EXT_NO_DIRS shows no folder at all (Ports: the scripts only); no extension has a '/'. */
 #define PP_EXT_NO_DIRS "/"
 /* In a list of extensions, after the others: the files are arcade sets (setnames.h), listed and sorted by their games'
  * names, without those the core doesn't know. */

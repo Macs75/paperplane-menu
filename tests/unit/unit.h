@@ -31,6 +31,9 @@ void puts_(const char *rel, const char *text);
 void be32(const char *rel, uint32_t v); /* 4 bytes, big-endian, as a device tree's cells */
 /* A zip of up to 8 stored files into out: its length (scrape_test.c). */
 size_t make_zip(unsigned char *out, const char *const *names, const char *const *datas, int n);
+struct pp_media_index;
+/* A file of the index by its path below g_dir/Roms/<system>; "" for none. */
+const char *media_rel(const struct pp_media_index *ix, uint32_t file);
 struct pp_settings;
 void parse(struct pp_settings *s, const char *text); /* pp_settings_parse of a string */
 
@@ -104,6 +107,9 @@ void test_idle(void);
 void test_idle_saver(void);
 void test_battery(void);
 void test_media_index(void);
+void test_media_places(void);
+void test_media_other_systems(void);
+void test_media_hidden_folders(void);
 void test_port_json(void);
 void test_port_gameinfo(void);
 void test_port_art(void);

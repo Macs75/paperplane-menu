@@ -368,6 +368,47 @@ class TestRun(Base):
         self.assertEqual((st["state"], st["skipped"], st["found"]), ("done", "1", "0"))
         self.assertEqual(self.calls("jeuInfos.php"), [])
 
+    OTHERS = {"images": ["Deep-thumb.png", "Game-image.png", "Game-thumb.jpg"], "videos": ["Deep.mp4", "Game-video.mp4"],
+              "Imgs": ["Plain.png"]}
+
+    def another_systems_media(self):
+        """Games whose media another system has scraped, one of them in a folder below."""
+        roms = {n: n.encode() * 40 for n in ("Game.gba", "Plain.gba", "Hacks/Deep.gba", "None.gba")}
+        for n, data in roms.items():
+            self.rom("GBA", n, data)
+        for sub, names in self.OTHERS.items():
+            for n in names:
+                self.rom("GBA", f"{sub}/{n}", b"theirs")
+        self.server.world(games=[game(i + 1, GBA, data, os.path.basename(n)) for i, (n, data) in enumerate(roms.items())])
+
+    def check_others_kept(self):
+        for sub, names in self.OTHERS.items():
+            self.assertEqual(self.media("GBA", sub), names)
+            for n in names:
+                with open(os.path.join(self.games, "Roms", "gba", sub, n), "rb") as fh:
+                    self.assertEqual(fh.read(), b"theirs")
+
+    def test_what_another_system_scraped_is_there_already(self):
+        self.another_systems_media()
+        self.settings(screenshot="on", video="on", label="off")
+        rc, st = self.run_to_end()
+        self.assertEqual((rc, st["state"], st["failed"]), (0, "done", "0"), st)
+        self.assertEqual(self.media("GBA", "boxart"), ["None.jpg"])
+        self.assertEqual([os.path.splitext(n)[0] for n in self.media("GBA", "screenshots")], ["None", "Plain"])
+        self.assertEqual(self.media("GBA", "video"), ["None.mp4", "Plain.mp4"])
+        self.assertEqual(self.media("GBA", "Hacks/boxart") + self.media("GBA", "Hacks/video"), [])
+        self.assertEqual([os.path.splitext(n)[0] for n in self.media("GBA", "Hacks/screenshots")], ["Deep"])
+        self.check_others_kept()
+
+    def test_overwrite_leaves_another_systems_media(self):
+        self.another_systems_media()
+        self.settings(overwrite="on", video="on", label="off")
+        rc, st = self.run_to_end()
+        self.assertEqual((rc, st["state"], st["failed"]), (0, "done", "0"), st)
+        self.assertEqual(self.media("GBA", "boxart"), ["Game.jpg", "None.jpg", "Plain.jpg"])
+        self.assertEqual(self.media("GBA", "Hacks/video"), ["Deep.mp4"])
+        self.check_others_kept()
+
     def test_overwrite_replaces_media_and_texts(self):
         data = b"y" * 77
         self.rom("GBA", "Game.gba", data)

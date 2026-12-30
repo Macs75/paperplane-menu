@@ -606,13 +606,44 @@ static int reset_retroarch(void)
 	return rc < 0 ? -1 : removed;
 }
 
+/* The systems' folders whose last listing saw media folders that the folders below them use too (listing.h pp_media_place
+ * top): a folder below one looks for none itself. The worker's alone. */
+static struct { char *path; unsigned dirs; } g_tops[PP_FOLDERS_MAX];
+static int g_ntops;
+
+/* 1 when they are others than before. */
+static int note_top(const char *path, unsigned media)
+{
+	const unsigned dirs = media & pp_media_top_dirs();
+	int i = 0;
+	while (i < g_ntops && strcmp(g_tops[i].path, path)) i++;
+	if (i == g_ntops) {
+		if (!dirs || i == PP_FOLDERS_MAX || !(g_tops[i].path = strdup(path))) return 0;
+		g_ntops++;
+	}
+	const int other = g_tops[i].dirs != dirs;
+	g_tops[i].dirs = dirs;
+	return other;
+}
+
+/* For a folder below a system's: those of the system's folder, its path into top. */
+static unsigned top_media(const struct pp_dir *d, char *top, size_t len)
+{
+	size_t n;
+	const char *rest, *name = d->whole || !g_ntops ? NULL : pp_roms_split(pp_games_root(), d->path, &n, &rest);
+	if (!name || snprintf(top, len, "%.*s", (int)(name + n - d->path), d->path) >= (int)len) return 0;
+	for (int i = 0; i < g_ntops; i++)
+		if (!strcmp(g_tops[i].path, top)) return g_tops[i].dirs;
+	return 0;
+}
+
 /* Which games have a picture or a clip. After the list is out, so that the list comes no
  * later than without it; only for a folder that has media folders. */
-static void index_media(struct pp_dir *d)
+static void index_media(struct pp_dir *d, const char *top, unsigned top_dirs)
 {
 	uint64_t t0 = pp_now_ms();
 	const char *paths[PP_SOURCES_MAX];
-	if (pp_media_index_build(paths, dir_paths(d, paths), &d->list, &d->media) < 0) {
+	if (pp_media_index_build(paths, dir_paths(d, paths), top_dirs ? top : NULL, top_dirs, &d->list, &d->media) < 0) {
 		pp_log("media index %s: no memory", d->path);
 		return;
 	}
@@ -630,17 +661,23 @@ static void do_scan(struct pp_dir *d)
 	const int n = dir_paths(d, paths);
 	int rc = pp_list_dirs(paths, n, d->sys ? d->sys->exts : NULL, &l, &d->progress, pause_check);
 	if (rc == 0) {
+		char top[PP_FOLDER_PATH];
+		const unsigned top_dirs = d->top_dirs = top_media(d, top, sizeof top);
+		int tops = 0;
+		for (int i = 0; d->whole && i < n; i++) tops |= note_top(paths[i], l.src_media[i]);
+		l.media_dirs |= top_dirs;
 		pause_check();
 		struct pp_names_save *names = d->sys ? pp_names_list(pp_games_root(), d->sys, paths, n, &l) : NULL; /* before the UI sees it */
 		d->list = l;
 		/* The carousel's count, when no folder is in it: its files (folders come first in the list). */
 		if (!l.count || !l.items[0].is_dir) atomic_store(&d->games, (int)(l.count > INT32_MAX ? INT32_MAX : l.count));
 		atomic_store(&d->state, DIR_READY);
+		if (tops) atomic_store(&pp_startup.tops_changed, 1);
 		uint64_t dt = pp_now_ms() - t0;
 		pp_log_event("folder_read", "items=%zu ms=%llu%s path=%s", l.count, (unsigned long long)dt, d->n_more ? " more=1" : "", d->path);
 		if (l.media_dirs) {
 			wake_ui();
-			index_media(d);
+			index_media(d, top, top_dirs);
 		}
 		if (names) {
 			wake_ui();
@@ -1271,6 +1308,14 @@ loop:;
 			pthread_cond_wait(&g_cv, &g_m);
 		}
 		g_pass = 1;
+#ifdef PP_HOST
+		const char *hold = getenv("PP_FAKE_WORKER_HOLD"); /* host tests: nothing is taken from the queue while this file is there */
+		while (hold && access(hold, F_OK) == 0) {
+			pthread_mutex_unlock(&g_m);
+			usleep(1000);
+			pthread_mutex_lock(&g_m);
+		}
+#endif
 		if (pp_cap.readahead) pp_readahead_card(1);
 		do_flush = g_flush_wanted; g_flush_wanted = 0;
 		do_save = g_settings_dirty; g_settings_dirty = 0;

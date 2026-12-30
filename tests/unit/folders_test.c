@@ -107,14 +107,14 @@ void test_folders_read(void)
 	CHECK_EQ(pp_list_dirs(dirs, 3, ps->exts, &l, NULL, NULL), 0);
 	CHECK_EQ(l.count, 4);
 	static const struct { const char *name; unsigned src; int art; } item[] = { { "A.cue", 0, 0 }, { "A.cue", 1, 1 }, { "B.cue", 2, 1 }, { "C.cue", 0, 0 } };
-	CHECK_EQ(pp_media_index_build(dirs, 3, &l, &ix), 0);
+	CHECK_EQ(pp_media_index_build(dirs, 3, NULL, 0, &l, &ix), 0);
 	for (size_t i = 0; i < 4 && l.count == 4; i++) {
 		CHECK_STR(l.pool + l.items[i].off, item[i].name);
 		CHECK_EQ(l.items[i].src, item[i].src);
 		CHECK_EQ(ix.art[i] != 0, item[i].art);
 	}
 	CHECK_EQ(l.gamelist, 2u);
-	pp_media_index_path(&ix, dirs[2], ix.art[2], p, sizeof p);
+	pp_media_index_path(&ix, ix.art[2], p, sizeof p);
 	snprintf(want, sizeof want, "%s/boxart/B.png", path[2]); CHECK_STR(p, want);
 	pp_media_index_free(&ix);
 	pp_listing_free(&l);

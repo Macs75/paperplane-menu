@@ -76,6 +76,11 @@ What is on a card decides whether it is used (`content_of()`), from the names in
 The card's `Bios` is used when it holds a BIOS file, else its `Roms/bios` (ROCKNIX) or `MUOS/bios` (muOS); with none of
 them GAMES's own stays.
 
+Pictures and clips that another system scraped are read where they are, on either card. `pp_media_places`
+(`src/core/listing.c`) has a row for each place: the folder, how a file in it is named after its game, and what it is.
+The game lists, the media index (`src/features/media_index.h`), the scraper's check for what is there already and the
+cover cache go by it. A media folder is read only when it is there, and only our own are written to.
+
 Settings > General > 2nd SD card turns a card on and off (`pp_gc_use()`). That choice and the question's
 answer are kept in `PaperPlane/games-card.txt` on GAMES, by the volume's serial number and size (ext4: the first 32
 bits of its UUID). Before the first
