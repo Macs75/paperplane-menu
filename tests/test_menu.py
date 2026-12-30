@@ -4795,6 +4795,18 @@ class TestGamesCard(Base):
         self.assertLess(out.index("settings_loaded"), out.index(" games_card result=used"))
         self.assertLess(out.index(" games_card result=used"), out.index(" systems_ready count=1 "))
 
+    def test_a_card_whose_partitions_come_after_it_is_waited_for(self):
+        self.insert()
+        os.rename(self.dev, self.dev + ".in")
+        table = bytearray(self.sector(fs="none"))
+        table[446:462] = struct.pack("<B3xB3xII", 0, 7, 2048, 1 << 20)
+        touch(self.dev, table)
+        comes = os.path.join(self.tmp, "comes")
+        exec_cache.install(comes, f"#!/bin/sh\nmv {shlex.quote(self.dev + '.in')} {shlex.quote(self.dev + 'p1')}\n")
+        out = self.go(f"waitlog settings_loaded\nrun {comes}\n" + self.AFTER + "quit\n", PP_GAMESCARD_WAIT_MS="60000")
+        self.assertEqual((self.record()["result"], self.record()["part"]), ("used", "mmcblk1p1"))
+        self.assertIn(" systems_ready count=1 ", out)
+
     def test_a_card_taken_out_costs_one_wait(self):
         touch(self.last, b"serial=1234ABCD there=1\n")
         out = self.go()
@@ -5112,6 +5124,19 @@ class TestGamesCardChanges(CardSlot, Base):
 
     def test_swapped_while_asleep(self):
         out = self.sleep(self.pull_text(self.A) + self.put_text(self.B), self.SETTLED + self.PLAY, self.A)
+        self.assertEqual(self.changes(out), [("2", "0")])
+        self.assertEqual(self.states(), ["B"])
+
+    def test_swapped_while_asleep_for_a_card_whose_partitions_come_after_it(self):
+        q, table = shlex.quote, bytearray(TestGamesCard.sector(self, fs="none"))
+        table[446:462] = struct.pack("<B3xB3xII", 0, 7, 2048, 1 << 20)
+        touch(os.path.join(self.tmp, "table"), table)
+        asleep = self.program(self.pull_text(self.A) + self.put_text(self.B) + f"mv {q(self.dev)} {q(self.dev + '.in')}\n"
+                              f"cp {q(os.path.join(self.tmp, 'table'))} {q(self.dev)}\n")
+        comes = self.program(f"mv {q(self.dev + '.in')} {q(self.dev + 'p1')}\n")
+        # The sleep: the partition comes once the card has been looked at.
+        out = self.go(f"press POWER\nwaitlog sleep_wake\nsleep 300\nrun {comes}\n" + self.SETTLED + self.PLAY, serial=self.A,
+                      PP_FAKE_SLEEP="1", PP_FAKE_SLEEP_RUN=asleep, PP_GAMESCARD_WAIT_MS="60000")
         self.assertEqual(self.changes(out), [("2", "0")])
         self.assertEqual(self.states(), ["B"])
 
